@@ -1,5 +1,6 @@
 import NotificationSettings from "@/components/NotificationSettings";
 import ResetProgress from "@/components/ResetProgress";
+import OrderSetting from "@/components/OrderSetting";
 
 export const metadata = { title: "設定 | Node.js 通勤ラーニング" };
 
@@ -7,6 +8,10 @@ export default function SettingsPage() {
   return (
     <>
       <h1>⚙️ 設定</h1>
+      <section className="card">
+        <h2>📚 学習の進め方</h2>
+        <OrderSetting />
+      </section>
       <section className="card">
         <h2>🔔 学習リマインダー</h2>
         <p>毎日 <strong>8:10</strong> と <strong>18:10</strong>（日本時間）に通知が届きます。</p>

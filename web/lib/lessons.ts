@@ -34,6 +34,9 @@ function load(file: string): Lesson {
     label: `${data.chapter}-${data.order}`,
     minutes: data.minutes ?? 5,
     summary: data.summary ?? "",
+    goals: data.goals ?? [],
+    keyPoints: data.keyPoints ?? [],
+    questionIds: quiz.map((q) => q.id),
     html: marked.parse(content, { async: false }),
     quiz,
   };
@@ -56,6 +59,6 @@ export function getLesson(slug: string): Lesson | undefined {
 }
 
 export function toMeta(l: Lesson): LessonMeta {
-  const { slug, title, chapter, order, label, minutes, summary } = l;
-  return { slug, title, chapter, order, label, minutes, summary };
+  const { slug, title, chapter, order, label, minutes, summary, questionIds } = l;
+  return { slug, title, chapter, order, label, minutes, summary, questionIds };
 }

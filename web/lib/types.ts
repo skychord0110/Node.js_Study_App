@@ -34,9 +34,15 @@ export type LessonMeta = {
   label: string;
   minutes: number;
   summary: string;
+  /** このレッスンのクイズの問題 id（習得度の計算に使う） */
+  questionIds: string[];
 };
 
 export type Lesson = LessonMeta & {
   html: string;
+  /** このレッスンで身につくこと */
+  goals: string[];
+  /** 覚えておくこと（まとめ） */
+  keyPoints: string[];
   quiz: QuizQuestion[];
 };

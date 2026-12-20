@@ -8,10 +8,11 @@ import QuestionCard from "./QuestionCard";
 type Props = {
   slug: string;
   questions: QuizQuestion[];
-  next?: { slug: string; title: string };
+  next?: { href: string; title: string };
 };
 
 export default function Quiz({ slug, questions, next }: Props) {
+  const [round, setRound] = useState(0);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
   const finished = index >= questions.length;
@@ -27,13 +28,21 @@ export default function Quiz({ slug, questions, next }: Props) {
     setIndex(nextIndex);
   };
 
+  const retry = () => {
+    setRound((r) => r + 1);
+    setIndex(0);
+    setScore(0);
+  };
+
   if (finished) {
+    const perfect = score === questions.length;
     return (
       <div className="result">
         <p className="result-score">{score} / {questions.length} 問正解</p>
-        <p>{score === questions.length ? "完璧です！" : "間違えた問題は明日の復習に出てきます。"}</p>
+        <p>{perfect ? "完璧です！このレッスンは習得です ✅" : "間違えた問題は明日の復習に出てきます。復習で正解すると習得になります。"}</p>
         <div className="result-actions">
-          {next && <Link className="cta" href={`/lessons/${next.slug}/`}>▶ 次：{next.title}</Link>}
+          {next && <Link className="cta" href={next.href}>▶ 次：{next.title}</Link>}
+          {!perfect && <button className="cta cta-secondary" onClick={retry}>もう一度解く</button>}
           <Link className="cta cta-secondary" href="/">ホームへ</Link>
         </div>
       </div>
@@ -44,7 +53,7 @@ export default function Quiz({ slug, questions, next }: Props) {
     <>
       <p className="quiz-count">{index + 1} / {questions.length}</p>
       <QuestionCard
-        key={questions[index].id}
+        key={`${round}-${questions[index].id}`}
         question={questions[index]}
         onAnswered={handleAnswered}
         onNext={handleNext}

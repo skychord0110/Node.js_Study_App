@@ -1,0 +1,112 @@
+---
+title: 条件分岐（if / switch / 三項演算子）
+chapter: 1
+order: 4
+minutes: 5
+summary: 条件によって処理を変える書き方と、早期リターンで読みやすくするコツ
+goals:
+  - if / else if / else で処理を分けられる
+  - switch と三項演算子を読める
+  - 早期リターン（ガード節）でネストを浅くする書き方がわかる
+keyPoints:
+  - if (条件) { ... } else if (条件) { ... } else { ... }
+  - "三項演算子：条件 ? 真のときの値 : 偽のときの値"
+  - switch は case ごとに break を忘れない
+  - 異常系を先に return するとコードが読みやすくなる（早期リターン）
+quiz:
+  - question: "const label = stock > 0 ? \"在庫あり\" : \"在庫なし\"; で stock が 0 のとき label は？"
+    choices: ["在庫あり", "在庫なし", "0", "undefined"]
+    answer: 1
+    explanation: "条件 ? A : B は、条件が真なら A、偽なら B になります。0 > 0 は false なので「在庫なし」です。"
+  - question: 次の switch で status が "paid" のときの出力は？
+    code: |
+      switch (status) {
+        case "pending":
+          console.log("支払い待ち");
+        case "paid":
+          console.log("支払い済み");
+        case "shipped":
+          console.log("発送済み");
+          break;
+      }
+    choices: ["支払い済み", "支払い済み 発送済み", "支払い待ち 支払い済み 発送済み", "何も出ない"]
+    answer: 1
+    explanation: break が無いと、一致した case から下の処理をそのまま続けて実行します（フォールスルー）。"paid" から始まって、break のある "shipped" まで実行されます。
+  - question: 早期リターンの説明として正しいものは？
+    choices:
+      - 処理を速くするための最適化
+      - 条件を満たさない場合を先に return して、本来の処理のネストを浅くする書き方
+      - エラーを無視する書き方
+      - async 関数専用の書き方
+    answer: 1
+    explanation: "if (!user) return 404; のように異常系を先に処理すると、残りのコードは「正常な場合」だけを考えればよくなり読みやすくなります。Lambda や Express のハンドラでよく使われます。"
+---
+
+## 背景
+
+「入力が不正なら 400 を返す」「データが無ければ 404」など、API の処理は条件分岐だらけです。読みやすく書く方法も一緒に覚えましょう。
+
+## if / else
+
+```js
+const status = 404;
+
+if (status >= 500) {
+  console.log("サーバーエラー");
+} else if (status >= 400) {
+  console.log("クライアントエラー");
+} else {
+  console.log("成功");
+}
+```
+
+`{ }` の中が1行でも、`{ }` を付けるのが一般的です。
+
+## 三項演算子：値を選ぶ
+
+```js
+const message = count > 0 ? `${count}件あります` : "ありません";
+```
+
+「条件によって値を選ぶ」ときに使います。入れ子にすると読みにくくなるので、複雑なら if を使います。
+
+## switch：1つの値で分ける
+
+```js
+switch (event.requestContext.http.method) {
+  case "GET":
+    return getItem();
+  case "POST":
+    return createItem();
+  default:
+    return { statusCode: 405 }; // どれにも当てはまらない
+}
+```
+
+`return` する場合は break 不要です。そうでない場合は各 case に `break;` を書きます。
+
+## 早期リターン（ガード節）
+
+```js
+// ❌ ネストが深くて読みにくい
+function handle(user) {
+  if (user) {
+    if (user.active) {
+      // 本来の処理...
+    } else {
+      return "inactive";
+    }
+  } else {
+    return "not found";
+  }
+}
+
+// ✅ 異常系を先に処理する
+function handle(user) {
+  if (!user) return "not found";
+  if (!user.active) return "inactive";
+  // ここから下は「正常な user」だけを考えればよい
+}
+```
+
+実務の Lambda ハンドラはほぼこの形です。読むときは「どんな場合に途中で return するか」を先に確認すると流れがつかめます。

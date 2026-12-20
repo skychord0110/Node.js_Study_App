@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getAllLessons, getChapters, getLesson } from "@/lib/lessons";
+import { getAllLessons, getChapters, getLesson, toMeta } from "@/lib/lessons";
+import LessonGate from "@/components/LessonGate";
 import Quiz from "@/components/Quiz";
 
 export const dynamicParams = false;
@@ -24,6 +25,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
   const prev = lessons[index - 1];
   const next = lessons[index + 1];
   const chapter = getChapters().find((c) => c.number === lesson.chapter);
+  const isChapterEnd = next?.chapter !== lesson.chapter;
 
   return (
     <article>
@@ -31,13 +33,28 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
         <Link href={`/curriculum/#ch-${lesson.chapter}`}>第{lesson.chapter}章 {chapter?.title}</Link> ・ 約{lesson.minutes}分
       </p>
       <h1><span className="lesson-no">{lesson.label}</span>{lesson.title}</h1>
-      <div className="lesson-body" dangerouslySetInnerHTML={{ __html: lesson.html }} />
-      <h2 className="quiz-heading">✍️ 確認クイズ</h2>
-      <Quiz
-        slug={lesson.slug}
-        questions={lesson.quiz}
-        next={next ? { slug: next.slug, title: `${next.label} ${next.title}` } : undefined}
-      />
+      <LessonGate lessons={lessons.map(toMeta)} index={index}>
+        <section className="goals">
+          <h2>🎯 このレッスンで身につくこと</h2>
+          <ul>{lesson.goals.map((g) => <li key={g}>{g}</li>)}</ul>
+        </section>
+        <div className="lesson-body" dangerouslySetInnerHTML={{ __html: lesson.html }} />
+        <section className="keypoints">
+          <h2>📝 覚えておくこと</h2>
+          <ol>{lesson.keyPoints.map((k) => <li key={k}>{k}</li>)}</ol>
+        </section>
+        <h2 className="quiz-heading">✍️ 確認クイズ</h2>
+        <p className="muted">上の「覚えておくこと」を思い出しながら答えましょう。間違えた問題は復習に出てきます。</p>
+        <Quiz
+          slug={lesson.slug}
+          questions={lesson.quiz}
+          next={
+            isChapterEnd
+              ? { href: `/chapters/${lesson.chapter}/test/`, title: `第${lesson.chapter}章の章末テスト` }
+              : { href: `/lessons/${next.slug}/`, title: `${next.label} ${next.title}` }
+          }
+        />
+      </LessonGate>
       <nav className="pager">
         {prev ? <Link href={`/lessons/${prev.slug}/`}>← {prev.label}</Link> : <span />}
         <Link href="/curriculum/">目次</Link>

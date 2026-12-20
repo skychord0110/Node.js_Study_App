@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  addDays, completeLesson, dueReviews, emptyProgress, jstDate, recordAnswer, streak, REVIEW_INTERVALS,
+  addDays, completeLesson, dueReviews, emptyProgress, jstDate, lessonStatus, nextLessonIndex, recordAnswer,
+  recordChapterTest, streak, REVIEW_INTERVALS,
 } from "./progress";
 
 describe("jstDate", () => {
@@ -68,5 +69,49 @@ describe("completeLesson", () => {
     p = completeLesson(p, "x", "2026-12-21");
     expect(p.completed.x).toBe("2026-12-20");
     expect(p.studyDays).toEqual(["2026-12-20", "2026-12-21"]);
+  });
+});
+
+describe("lessonStatus（順番どおりの解放と習得度）", () => {
+  const lessons = [
+    { slug: "a", questionIds: ["a#0", "a#1"] },
+    { slug: "b", questionIds: ["b#0"] },
+    { slug: "c", questionIds: ["c#0"] },
+  ];
+  const today = "2026-12-21";
+
+  it("最初のレッスンだけ開いていて、他はロック", () => {
+    const p = emptyProgress();
+    expect(lessons.map((_, i) => lessonStatus(p, lessons, i))).toEqual(["new", "locked", "locked"]);
+  });
+
+  it("前のレッスンを終えると次が開く", () => {
+    const p = completeLesson(emptyProgress(), "a", today);
+    expect(lessons.map((_, i) => lessonStatus(p, lessons, i))).toEqual(["mastered", "new", "locked"]);
+    expect(nextLessonIndex(p, lessons)).toBe(1);
+  });
+
+  it("間違えた問題が残っていると学習中、復習で正解すると習得", () => {
+    let p = recordAnswer(emptyProgress(), "a#1", false, today);
+    p = completeLesson(p, "a", today);
+    expect(lessonStatus(p, lessons, 0)).toBe("learning");
+    p = recordAnswer(p, "a#1", true, "2026-12-22");
+    expect(lessonStatus(p, lessons, 0)).toBe("mastered");
+  });
+
+  it("自由モードならロックしない", () => {
+    const p = { ...emptyProgress(), freeOrder: true };
+    expect(lessonStatus(p, lessons, 2)).toBe("new");
+  });
+});
+
+describe("recordChapterTest", () => {
+  it("80%以上で合格日を記録し、最高点を保持する", () => {
+    let p = recordChapterTest(emptyProgress(), 1, 7, 10, "2026-12-21");
+    expect(p.chapterTests[1]).toEqual({ best: 0.7, passedAt: undefined });
+    p = recordChapterTest(p, 1, 8, 10, "2026-12-22");
+    expect(p.chapterTests[1]).toEqual({ best: 0.8, passedAt: "2026-12-22" });
+    p = recordChapterTest(p, 1, 5, 10, "2026-12-23");
+    expect(p.chapterTests[1]).toEqual({ best: 0.8, passedAt: "2026-12-22" });
   });
 });

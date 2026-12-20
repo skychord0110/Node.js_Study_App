@@ -8,6 +8,13 @@ export type ReviewItem = {
   due: string;
 };
 
+export type ChapterTestResult = {
+  /** 最高正答率（0〜1） */
+  best: number;
+  /** 合格した日 */
+  passedAt?: string;
+};
+
 export type Progress = {
   version: 1;
   /** レッスン slug → 完了日 */
@@ -16,16 +23,24 @@ export type Progress = {
   reviews: Record<string, ReviewItem>;
   /** 学習した日（YYYY-MM-DD, JST, 昇順・重複なし） */
   studyDays: string[];
+  /** 章番号 → 章末テストの結果 */
+  chapterTests: Record<string, ChapterTestResult>;
+  /** true なら順番に関係なく好きなレッスンを開ける */
+  freeOrder: boolean;
 };
 
-/** 箱番号ごとの次回復習までの日数。最後の箱で正解したら「習得済み」として復習リストから外す */
+/** 箱番号ごとの次回復習までの日数。最後の箱で正解したら復習リストから外す */
 export const REVIEW_INTERVALS = [1, 3, 7, 14];
+/** 章末テストの合格ライン */
+export const PASS_RATE = 0.8;
 
 export const emptyProgress = (): Progress => ({
   version: 1,
   completed: {},
   reviews: {},
   studyDays: [],
+  chapterTests: {},
+  freeOrder: false,
 });
 
 /** JST の日付文字列 YYYY-MM-DD */
@@ -66,7 +81,7 @@ export function recordAnswer(p: Progress, questionId: string, correct: boolean, 
   } else if (current) {
     const nextBox = current.box + 1;
     if (nextBox >= REVIEW_INTERVALS.length) {
-      delete reviews[questionId]; // 習得済み
+      delete reviews[questionId]; // 定着した
     } else {
       reviews[questionId] = { box: nextBox, due: addDays(today, REVIEW_INTERVALS[nextBox]) };
     }
@@ -87,6 +102,44 @@ export function dueReviews(p: Progress, today: string): string[] {
     .map(([id]) => id);
 }
 
+export type LessonStatus = "locked" | "new" | "learning" | "mastered";
+
+/**
+ * レッスンの状態
+ * - locked: 前のレッスンが終わっていない（順番どおりモードのとき）
+ * - new: まだ学習していない
+ * - learning: 学習済みだが、間違えたまま復習で正解できていない問題がある
+ * - mastered: 学習済みで、間違えた問題も復習で正解できた
+ */
+export function lessonStatus(
+  p: Progress,
+  lessons: { slug: string; questionIds: string[] }[],
+  index: number,
+): LessonStatus {
+  const lesson = lessons[index];
+  if (p.completed[lesson.slug]) {
+    const unresolved = lesson.questionIds.some((id) => p.reviews[id]?.box === 0);
+    return unresolved ? "learning" : "mastered";
+  }
+  if (p.freeOrder || index === 0 || p.completed[lessons[index - 1].slug]) return "new";
+  return "locked";
+}
+
+/** 次に学ぶべきレッスンの位置（全部終わっていれば -1） */
+export function nextLessonIndex(p: Progress, lessons: { slug: string }[]): number {
+  return lessons.findIndex((l) => !p.completed[l.slug]);
+}
+
+export function recordChapterTest(p: Progress, chapter: number, correct: number, total: number, today: string): Progress {
+  const rate = total === 0 ? 0 : correct / total;
+  const prev = p.chapterTests[chapter];
+  const result: ChapterTestResult = {
+    best: Math.max(prev?.best ?? 0, rate),
+    passedAt: prev?.passedAt ?? (rate >= PASS_RATE ? today : undefined),
+  };
+  return markStudied({ ...p, chapterTests: { ...p.chapterTests, [chapter]: result } }, today);
+}
+
 // ---- ここから下はブラウザの localStorage に依存する部分 ----
 
 const KEY = "nodejs-learning-progress";
@@ -96,8 +149,8 @@ export function loadProgress(): Progress {
   try {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return emptyProgress();
-    const parsed = JSON.parse(raw) as Progress;
-    return { ...emptyProgress(), ...parsed };
+    const parsed = JSON.parse(raw) as Partial<Progress>;
+    return { ...emptyProgress(), ...parsed }; // 古い保存形式に無い項目は既定値で補う
   } catch {
     return emptyProgress();
   }

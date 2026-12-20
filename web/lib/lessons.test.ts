@@ -18,6 +18,9 @@ describe("教材ファイル", () => {
     for (const l of lessons) {
       expect(l.title, l.slug).toBeTruthy();
       expect(l.summary, l.slug).toBeTruthy();
+      expect(l.goals.length, `${l.slug} の goals`).toBeGreaterThan(0);
+      expect(l.keyPoints.length, `${l.slug} の keyPoints`).toBeGreaterThan(0);
+      for (const t of [...l.goals, ...l.keyPoints]) expect(typeof t, `${l.slug}: ${JSON.stringify(t)}`).toBe("string");
       expect(chapters.map((c) => c.number), l.slug).toContain(l.chapter);
       expect(l.slug.startsWith(`${l.label}-`), `${l.slug} のファイル名と chapter/order が一致しない`).toBe(true);
       expect(l.quiz.length, l.slug).toBeGreaterThanOrEqual(2);
