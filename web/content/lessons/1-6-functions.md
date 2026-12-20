@@ -116,3 +116,68 @@ function handler() {
 ```
 
 `let` / `const` は `{ }`（ブロック）ごとにスコープが区切られます。Lambda で「ハンドラの外」に書いた変数が全リクエストで共有されるのも、このスコープの性質によるものです（5-1 で詳しく）。
+
+## 詳しく解説
+
+### コードの処理を追う：関数呼び出しで何が起きるか
+
+```js
+function calcTotal(price, quantity, taxRate = 0.1) {
+  const subtotal = price * quantity;
+  const tax = Math.round(subtotal * taxRate);
+  return subtotal + tax;
+}
+
+const total = calcTotal(1200, 3);
+console.log(total);
+```
+
+7行目の `calcTotal(1200, 3)` で起きること：
+
+1. 引数が順番に割り当てられる：`price = 1200`、`quantity = 3`
+2. `taxRate` は渡されていない（undefined）ので、デフォルト値 `0.1` が使われる
+3. 2行目：`subtotal = 3600`
+4. 3行目：`tax = Math.round(360) = 360`
+5. 4行目：`3960` を返して関数終了。関数内の変数（subtotal, tax）は役目を終える
+6. 7行目に戻り、返ってきた `3960` が `total` に入る
+
+> **関数は「入力（引数）→ 処理 → 出力（戻り値）」の箱** です。読むときは「何を受け取って、何を返すか」を最初に確認し、中身はその後で読みます。
+
+### 要点：アロー関数の { } あり・なし
+
+```js
+const a = (x) => x * 2;
+const b = (x) => { x * 2 };
+const c = (x) => { return x * 2; };
+```
+
+| 関数 | `f(5)` の結果 | 理由 |
+|---|---|---|
+| a | 10 | `{ }` 無し → 式の値が自動で戻り値 |
+| b | **undefined** | `{ }` 有り → return が無いので何も返さない |
+| c | 10 | `{ }` 有り＋return |
+
+b はよくあるバグです。`{ }` を書いたら return が必要、と覚えましょう。
+
+### 要点：コールバックは「後で呼んでもらう関数」
+
+```js
+function retry(times, task) {
+  for (let i = 1; i <= times; i++) {
+    const ok = task(i);
+    if (ok) return true;
+  }
+  return false;
+}
+
+retry(3, (attempt) => {
+  console.log(`${attempt}回目`);
+  return attempt === 2;
+});
+```
+
+1. 9行目で retry に「回数 3」と「関数（10〜13行目）」を渡す
+2. retry の中（3行目）で、受け取った関数を `task(1)` として呼ぶ → 「1回目」表示、false が返る
+3. 次の回で `task(2)` → 「2回目」表示、true が返る → 4行目で `return true`
+
+`retry` は「何をするか」を知らず、「何回、いつ呼ぶか」だけを担当しています。Express の `app.get(path, handler)` も、「リクエストが来たら handler を呼ぶ」という同じ仕組みです。

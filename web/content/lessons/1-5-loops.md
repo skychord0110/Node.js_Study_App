@@ -109,3 +109,60 @@ for (const key in user) {
 ```
 
 `for...in` はオブジェクトのキー用です。配列には `for...of` を使います。次のレッスンでは、ループを書かずに配列を処理する `map` / `filter` も登場します。
+
+## 詳しく解説
+
+### コードの処理を追う：for...of と continue / break
+
+```js
+const orders = [
+  { id: "o1", status: "paid", amount: 1000 },
+  { id: "o2", status: "canceled", amount: 500 },
+  { id: "o3", status: "paid", amount: 2000000 },
+  { id: "o4", status: "paid", amount: 300 },
+];
+let total = 0;
+for (const order of orders) {
+  if (order.status === "canceled") continue;
+  if (order.amount > 1000000) break;
+  total += order.amount;
+}
+console.log(total);
+```
+
+| 回 | order | 9行目 | 10行目 | 11行目 | total |
+|---|---|---|---|---|---|
+| 1 | o1 | 該当せず | 該当せず | 1000 を足す | 1000 |
+| 2 | o2 | **continue** → 次の回へ | - | - | 1000 |
+| 3 | o3 | 該当せず | **break** → ループ終了 | - | 1000 |
+| - | o4 | 実行されない | | | 1000 |
+
+最後に `1000` が表示されます。`total += order.amount` は `total = total + order.amount` の省略形です。
+
+### 要点：古典的な for 文の3つの部分
+
+```js
+for (let i = 0; i < 3; i++) {
+  console.log(i);
+}
+```
+
+`for ( ① ; ② ; ③ )` は次の順で動きます。
+
+1. ① `let i = 0` を **最初に1回だけ** 実行
+2. ② `i < 3` を確認 → true なら `{ }` の中を実行、false ならループ終了
+3. `{ }` の中を実行したら ③ `i++` を実行し、2 に戻る
+
+i の値は 0 → 1 → 2 と進み、i が 3 になった時点で ② が false になって終わります。
+
+### 要点：do...while でページングする理由
+
+```js
+let nextKey;
+do {
+  const page = await query(nextKey);
+  nextKey = page.LastEvaluatedKey;
+} while (nextKey);
+```
+
+`do...while` は **条件を後で調べる** ので、最低1回は必ず実行されます。1ページ目は「続きのキーが無い状態」で取得する必要があるため、この形がぴったりです。2ページ目以降があるかは、取得してみないとわからないからです。

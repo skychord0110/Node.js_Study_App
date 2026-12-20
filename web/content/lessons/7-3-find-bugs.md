@@ -106,3 +106,70 @@ export const handler = async (event) => {
 3. `body` に文字列でなくオブジェクトを返している（`JSON.stringify` が必要）。`lastResult` をハンドラ外に置く理由もない
 
 </details>
+
+## 詳しく解説
+
+### コードの処理を追う：練習問題のコードを1行ずつ
+
+```ts
+let lastResult;
+export const handler = async (event) => {
+  const limit = process.env.LIMIT || 10;
+  const res = await fetch(`https://api.example.com/items?limit=${limit + 1}`);
+  lastResult = await res.json();
+  return { statusCode: 200, body: lastResult };
+};
+```
+
+環境変数 `LIMIT=10` が設定されているとき：
+
+| 行 | 処理 | 値 | 問題 |
+|---|---|---|---|
+| 1 | ハンドラ外の変数 | | 呼び出しをまたいで値が残る。使う理由がない |
+| 3 | 環境変数は **文字列** | `limit = "10"` | 未設定時だけ数値 10 になり、型が場合によって変わる |
+| 4 | 文字列 + 数値 は **文字列結合** | `"101"` | 101件取得してしまう |
+| 4 | fetch には既定のタイムアウトが無い | | 相手が応答しないと Lambda のタイムアウトまで待つ |
+| 5 | `res.ok` を見ずに JSON として読む | | 相手が 500 の HTML を返すと parse で例外 |
+| 6 | body にオブジェクトを渡している | | API Gateway でエラーになる |
+
+### 修正版と、その読み方
+
+```ts
+const LIMIT = Number(process.env.LIMIT ?? "10");
+if (!Number.isInteger(LIMIT) || LIMIT <= 0) throw new Error("LIMIT must be a positive integer");
+
+export const handler = async () => {
+  const res = await fetch(`https://api.example.com/items?limit=${LIMIT + 1}`, {
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`items api returned ${res.status}`);
+  const data = await res.json();
+  return { statusCode: 200, body: JSON.stringify(data) };
+};
+```
+
+| 行 | 直した点 |
+|---|---|
+| 1 | `Number()` で数値に変換。`??` なので空文字は「未設定」扱いにならず、2行目の検証で止まる |
+| 2 | 不正な値なら起動時（INIT）に失敗させる（5-4 の考え方） |
+| 6 | 5秒で打ち切る。打ち切られると fetch が例外を投げる |
+| 8 | 4xx・5xx を正常扱いしない |
+| 9〜10 | リクエストごとの値はローカル変数に。body は文字列化 |
+
+### 要点：`forEach` と `async` の組み合わせが危ない理由
+
+```ts
+items.forEach(async (item) => {
+  await save(item);
+});
+console.log("done");
+```
+
+| 順 | 起きること |
+|---|---|
+| 1 | forEach が各 item について async 関数を **呼び出すだけ** で、完了を待たない |
+| 2 | すぐに `done` が出力される（まだ1件も保存されていない） |
+| 3 | Lambda ならハンドラが返った時点で実行環境が凍結され、保存が途中で止まることがある |
+| 4 | save が失敗しても、誰も await していないのでエラーを捕まえられない |
+
+順番に処理するなら `for (const item of items) { await save(item); }`、並行でよいなら `await Promise.all(items.map(save))` と書きます。**forEach は Promise を待たない** と覚えておくと、レビューですぐに気づけます。

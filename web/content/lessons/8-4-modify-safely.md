@@ -92,6 +92,68 @@ npx cdk diff
 
 このアプリ自体も `.github/workflows/` で「テスト → ビルド → 公開」を自動化しています。読んでみましょう。
 
+## 詳しく解説
+
+### 要点：改修で一番怖いのは「動いているものを壊す」こと
+
+新しく作るときと違い、改修では **今の挙動に依存している誰か**（他の機能、他のチーム、古いデータ、古いバージョンのアプリ）がいます。だから手順の2番目「守る」が重要です。テストが無い箇所を変えるときは、まず今の挙動をそのままテストに書き写し（特性テスト）、それが通ることを確かめてから変更します。
+
+### コードの処理を追う：項目名を安全に変える
+
+`amount` を `totalAmount` に変えたいとき、一度に変えずに段階を踏みます。
+
+```ts
+type StoredOrder = { amount?: number; totalAmount?: number };
+
+function readAmount(item: StoredOrder): number {
+  return item.totalAmount ?? item.amount ?? 0;
+}
+
+function toStored(order: { totalAmount: number }): StoredOrder {
+  return { totalAmount: order.totalAmount, amount: order.totalAmount };
+}
+```
+
+| 段階 | デプロイする内容 | DB にあるデータ |
+|---|---|---|
+| 1 | 読み込みを両対応にする（4行目）。書き込みは両方の項目に書く（8行目） | 古い形式と新しい形式が混在 |
+| 2 | 古いデータを一括で移行するスクリプトを流す | すべて totalAmount を持つ |
+| 3 | 書き込みから amount を外す | |
+| 4 | 読み込みから amount を外す | |
+
+4行目の `??` は「左が null か undefined なら右を使う」なので、新しい項目があればそれを、無ければ古い項目を、どちらも無ければ 0 を使います。段階1で両方に書いておくのは、**デプロイ途中に古いバージョンのタスクや Lambda が残っていても** 読めるようにするためです。ECS のローリング更新中は、新旧のコードが同時に動いています。
+
+### 要点：`tsc --noEmit` で影響範囲を出す
+
+```ts
+// 変更前
+export function createOrder(itemId: string, quantity: number) { /* ... */ }
+// 変更後
+export function createOrder(input: { itemId: string; quantity: number; note?: string }) { /* ... */ }
+```
+
+この変更のあと `npx tsc --noEmit` を実行すると、古い呼び方 `createOrder("A", 2)` をしている箇所が **すべてエラーとして一覧** されます。`--noEmit` は「JS を出力せず型チェックだけする」指定です。TypeScript を使う大きな利点の1つが、この「変更の影響を機械に洗い出させる」ことです。
+
+### コードの処理を追う：`cdk diff` の読み方
+
+```text
+Resources
+[~] AWS::Lambda::Function ImportFn
+ └─ [~] Timeout
+     ├─ [-] 30
+     └─ [+] 120
+[-] AWS::DynamoDB::Table Products  destroy
+[+] AWS::DynamoDB::Table Products2
+```
+
+| 記号 | 意味 | この例での判断 |
+|---|---|---|
+| `[~]` | 変更（その場で更新） | タイムアウトを 30→120 秒。SQS の可視性タイムアウトも見直す |
+| `[-]` | 削除 | **テーブルが消える**。データ消失の危険があるので止まる |
+| `[+]` | 追加 | 新しいテーブル。上と合わせると「作り直し」になっている |
+
+CDK でリソースの論理 ID（コード上の名前）を変えると、このように「削除して新規作成」と判定されることがあります。DynamoDB や RDS のようなデータを持つリソースでは、`removalPolicy: RETAIN` を付けておく、論理 ID を変えない、といった備えが重要です。インフラの経験がそのまま活きる場面です。
+
 ## 修了おめでとうございます
 
 ここまでで、Lambda / ECS 上の Node.js アプリを **読む → 書く → 設計して改修する** ための土台がそろいました。次は案件のリポジトリで、

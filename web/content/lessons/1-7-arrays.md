@@ -98,3 +98,53 @@ arr.join(",")                // "a,b,c"
 "a,b,c".split(",")           // ["a","b","c"]
 Array.from({ length: 3 }, (_, i) => i) // [0,1,2]
 ```
+
+## 詳しく解説
+
+### コードの処理を追う：メソッドチェーンを1段ずつ
+
+```js
+const orders = [
+  { id: "o1", amount: 3000, status: "paid" },
+  { id: "o2", amount: 500, status: "canceled" },
+  { id: "o3", amount: 1200, status: "paid" },
+];
+
+const result = orders
+  .filter((o) => o.status === "paid")
+  .map((o) => o.amount)
+  .reduce((sum, n) => sum + n, 0);
+```
+
+| 段階 | 処理 | その時点の値 |
+|---|---|---|
+| 開始 | orders | 3件のオブジェクト |
+| 9行目 filter | status が "paid" のものだけ残す | o1, o3 の2件 |
+| 10行目 map | 各要素を amount に変換 | [3000, 1200] |
+| 11行目 reduce | 合計にまとめる | 4200 |
+
+### 要点：reduce の動きを1回ずつ
+
+```js
+[3000, 1200].reduce((sum, n) => sum + n, 0);
+```
+
+| 回 | sum（それまでの結果） | n（今の要素） | 返す値 → 次の sum |
+|---|---|---|---|
+| 1 | 0（初期値） | 3000 | 3000 |
+| 2 | 3000 | 1200 | 4200 |
+
+最後に返した 4200 が reduce 全体の結果です。**reduce は「前回の結果」と「今の要素」から次の結果を作る** 処理です。初期値（第2引数）を忘れると、空配列のときにエラーになります。
+
+### 要点：map / filter は元の配列を変えない
+
+```js
+const nums = [3, 1, 2];
+const doubled = nums.map((n) => n * 2);
+nums.sort((a, b) => a - b);
+```
+
+- 2行目の後：`nums` は `[3, 1, 2]` のまま、`doubled` は `[6, 2, 4]`（新しい配列）
+- 3行目の後：`nums` が `[1, 2, 3]` に **書き換わる**（sort は元を変更する）
+
+「元を変えない」メソッドは安心して使えますが、`sort`・`push`・`splice` などは元を変えます。関数の引数で受け取った配列を sort すると、呼び出し元のデータまで並び替わるので注意が必要です。

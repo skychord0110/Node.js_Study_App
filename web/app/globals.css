@@ -75,7 +75,10 @@ h2 { font-size: 1.15rem; margin: 28px 0 10px; }
 .lesson-text small { color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
 
 .lesson-body table { border-collapse: collapse; width: 100%; font-size: 0.85rem; display: block; overflow-x: auto; }
-.lesson-body th, .lesson-body td { border: 1px solid var(--panel-2); padding: 6px 8px; white-space: nowrap; }
+.lesson-body th, .lesson-body td { border: 1px solid var(--panel-2); padding: 6px 8px; vertical-align: top; }
+.lesson-body th, .lesson-body td:first-child { white-space: nowrap; }
+.lesson-body td { min-width: 7em; line-height: 1.6; }
+.lesson-body td:first-child { min-width: 0; }
 .lesson-body th { background: var(--panel); }
 pre {
   background: var(--code-bg); border-radius: 8px; padding: 12px; overflow-x: auto;
@@ -225,3 +228,21 @@ h1 svg.lucide, h2 svg.lucide, h3 svg.lucide { color: var(--accent); vertical-ali
 .chapter-goal svg { color: var(--accent); }
 .goals h2 svg { color: var(--accent); }
 .keypoints h2 svg { color: #e0b341; }
+
+/* ---- コードブロック（行番号付き） ---- */
+pre.code { position: relative; padding-top: 22px; }
+pre.code .code-lang { position: absolute; top: 4px; right: 10px; font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+pre.code code { display: block; }
+pre.code .line { display: block; min-height: 1.55em; }
+pre.numbered code { counter-reset: line; }
+pre.numbered .line { padding-left: 2.6em; position: relative; }
+pre.numbered .line::before {
+  counter-increment: line; content: counter(line);
+  position: absolute; left: 0; width: 1.8em; text-align: right; color: #4d5a6b; user-select: none;
+}
+.lesson-body h2.deep { color: #8cc8ff; }
+.lesson-body h3 { font-size: 1rem; margin: 22px 0 6px; }
+.lesson-body ol.steps { padding-left: 1.3em; }
+.lesson-body ol.steps li { margin-bottom: 6px; }
+.lesson-body blockquote { margin: 12px 0; padding: 8px 12px; border-left: 3px solid #6fb3ff; background: rgba(111, 179, 255, 0.08); border-radius: 0 8px 8px 0; font-size: 0.92rem; }
+.lesson-body blockquote p { margin: 4px 0; }

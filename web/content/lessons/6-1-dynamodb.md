@@ -106,3 +106,70 @@ do {
   ExclusiveStartKey = page.LastEvaluatedKey;
 } while (ExclusiveStartKey);
 ```
+
+## 詳しく解説
+
+### 要点：なぜ「読み方からキーを決める」のか
+
+DynamoDB は、パーティションキーのハッシュ値でデータを複数の保存領域（パーティション）に振り分けます。
+
+| 操作 | 何をするか | 速さとコスト |
+|---|---|---|
+| GetItem / Query | PK から保存場所を **直接** 計算して読む | データ量が増えても一定 |
+| Scan | 全パーティションを端から全部読む | データ量に比例して遅く・高く |
+
+RDB なら後から `WHERE` 句やインデックスを足せば大抵の検索ができますが、DynamoDB は **キーで引けない検索は基本的にできません**。だから「ユーザーごとの注文を新しい順に見たい」という読み方から、`PK = userId`、`SK = createdAt` と決めます。
+
+### コードの処理を追う：Query の式
+
+```ts
+await doc.send(new QueryCommand({
+  TableName: "Orders",
+  KeyConditionExpression: "userId = :u AND createdAt >= :from",
+  ExpressionAttributeValues: { ":u": "u-001", ":from": "2026-12-01" },
+  ScanIndexForward: false,
+  Limit: 20,
+}));
+```
+
+| 行 | 意味 |
+|---|---|
+| 3 | 条件の「型紙」。`:u` や `:from` は後で値が入る **プレースホルダー** |
+| 4 | プレースホルダーに入れる実際の値。SQL の `$1` と同じく、値を式に直接埋め込まない |
+| 5 | SK の **降順**（新しい順）。true（既定）なら昇順 |
+| 6 | 最大 20 件まで |
+
+PK は必ず `=` で指定し、SK だけが `>=`・`BETWEEN`・`begins_with` などの範囲指定を使えます。日時を ISO 形式の文字列で入れておくと、文字列の大小比較がそのまま日時の前後になるので、範囲検索ができます。
+
+### コードの処理を追う：在庫を減らす条件付き更新
+
+```ts
+await doc.send(new UpdateCommand({
+  TableName: "Items",
+  Key: { itemId: "A-001" },
+  UpdateExpression: "SET stock = stock - :q",
+  ConditionExpression: "stock >= :q",
+  ExpressionAttributeValues: { ":q": 2 },
+}));
+```
+
+在庫が 3 の商品に、2人が同時に「2個買う」を送ったとき：
+
+| 順 | リクエスト | 条件 `stock >= 2` | 結果 |
+|---|---|---|---|
+| 1 | Aさん | 3 >= 2 で成立 | 在庫 1 に更新 |
+| 2 | Bさん | 1 >= 2 で不成立 | `ConditionalCheckFailedException`。在庫は 1 のまま |
+
+もし「Get で在庫を読む → JS で引き算 → Put で書く」と3ステップで書くと、2人とも在庫 3 を読んでしまい、在庫が 1 なのに4個売れる、という事故が起きます。条件チェックと更新を **1回のリクエストで** 行うことで、DynamoDB 側が順番を保証してくれます。
+
+### 要点：ページングが必要な理由
+
+1回の Query で返るのは **最大 1MB** までです。それを超えると `LastEvaluatedKey`（続きの目印）が付いて返ってきます。
+
+| 周回 | 送る ExclusiveStartKey | 受け取る LastEvaluatedKey |
+|---|---|---|
+| 1 | なし | あり（まだ続きがある） |
+| 2 | 1周目の LastEvaluatedKey | あり |
+| 3 | 2周目の LastEvaluatedKey | なし → ループ終了 |
+
+テスト環境の少ないデータでは1周で終わるため、ページングの書き忘れは **本番でデータが増えてから** 「一部しか取れない」バグとして発覚します。

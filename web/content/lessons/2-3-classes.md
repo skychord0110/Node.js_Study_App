@@ -127,3 +127,60 @@ class UserController {
   list = async (req: Request, res: Response) => { /* this が固定される */ };
 }
 ```
+
+## 詳しく解説
+
+### コードの処理を追う：new したときに起きること
+
+```ts
+class OrderService {
+  private count = 0;
+
+  constructor(private readonly taxRate: number) {}
+
+  create(amount: number) {
+    this.count++;
+    return { no: this.count, total: Math.round(amount * (1 + this.taxRate)) };
+  }
+}
+
+const service = new OrderService(0.1);
+service.create(1000);
+service.create(500);
+```
+
+| 行 | 処理 | service の中身 |
+|---|---|---|
+| 12 | 新しいインスタンスを作り、count = 0、taxRate = 0.1 を設定 | { count: 0, taxRate: 0.1 } |
+| 13 | create(1000)：this は service。count を 1 に、total 1100 を返す | { count: 1, ... } |
+| 14 | create(500)：count を 2 に、total 550 を返す | { count: 2, ... } |
+
+インスタンスは **自分専用のデータ（count）を持ち続けます**。2つ目の `new OrderService(0.08)` を作れば、別の count・taxRate を持つ独立したオブジェクトになります。
+
+### 要点：this が失われる理由を処理で見る
+
+```ts
+const create = service.create;
+create(1000);
+```
+
+1行目で取り出しているのは **関数そのもの** だけで、「service のものである」という情報は付いてきません。2行目は誰のメソッドでもない普通の関数として呼ばれるので、`this` が undefined になり、`this.count` で TypeError になります。
+
+```ts
+const create2 = (amount: number) => service.create(amount);
+```
+
+アロー関数で包むと、呼ばれたときに `service.create(...)` という形で呼ぶので、this は service になります。
+
+### 要点：なぜ依存を constructor で受け取るのか
+
+```ts
+class OrderService {
+  constructor(private readonly repo: OrderRepository) {}
+}
+
+const prod = new OrderService(new DynamoOrderRepository());
+const test = new OrderService(new InMemoryOrderRepository());
+```
+
+サービスの中で `new DynamoOrderRepository()` を直接書くと、テストでも本物の DynamoDB に接続してしまいます。**外から渡す形（依存性の注入）にすると、本番とテストで差し替えられます**（8-2 で詳しく）。

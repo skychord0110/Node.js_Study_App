@@ -82,3 +82,67 @@ const [a2, b2] = await Promise.all([getA(), getB()]);
 1. **await 忘れ**：処理が終わる前に先へ進む。Lambda では処理が途中で止まる
 2. **forEach の中で await**：`arr.forEach(async x => await f(x))` は待ってくれない。`for...of` か `Promise.all(arr.map(...))` を使う
 3. **ループ内で直列 await**：100件を1件ずつ待つと遅い。並列にするか、同時実行数を制限する
+
+## 詳しく解説
+
+### コードの処理を追う：async 関数の中断と再開
+
+```ts
+async function getOrderSummary(userId: string) {
+  console.log("1: 開始");
+  const user = await getUser(userId);
+  console.log("3: user 取得");
+  const orders = await getOrders(user.id);
+  return { name: user.name, count: orders.length };
+}
+
+const p = getOrderSummary("u1");
+console.log("2: 呼び出し直後");
+const summary = await p;
+```
+
+| 順番 | 行 | 処理 |
+|---|---|---|
+| 1 | 9 → 2 | 関数を呼び、「1: 開始」を表示 |
+| 2 | 3 | getUser を開始し、**関数を中断**。この時点で p（Promise）が呼び出し元に返る |
+| 3 | 10 | 「2: 呼び出し直後」を表示 |
+| 4 | 11 | p の完了を待つ |
+| 5 | 3 → 4 | getUser が完了すると再開。「3: user 取得」 |
+| 6 | 5 | getOrders を開始して再び中断、完了したら再開 |
+| 7 | 6 | オブジェクトを return → p が完了し、summary に入る |
+
+> `await` は **スレッドを止めるのではなく、関数を中断して呼び出し元に処理を返します。** その間、Node.js は他の仕事を進められます。
+
+### 要点：try/catch でエラーを受け取る流れ
+
+```ts
+async function handler() {
+  try {
+    const order = await getOrder("o1");
+    return { statusCode: 200, body: JSON.stringify(order) };
+  } catch (err) {
+    console.error(err);
+    return { statusCode: 500, body: "error" };
+  }
+}
+```
+
+getOrder が失敗（reject）すると、3行目の `await` の位置で **例外として投げ直され**、catch に移ります。Promise の `.catch()` と同じことを、同期処理と同じ書き方で書けるのが async/await の利点です。
+
+### 要点：for...of と Promise.all の使い分け
+
+```ts
+for (const id of ids) {
+  await deleteItem(id);
+}
+
+await Promise.all(ids.map((id) => deleteItem(id)));
+```
+
+| | 1〜3行目（直列） | 5行目（並列） |
+|---|---|---|
+| 実行 | 1件ずつ順番に | 全件を同時に開始 |
+| 時間 | 件数 × 1件の時間 | ほぼ1件分 |
+| 向いている場面 | 順番が大事、相手に負荷をかけたくない | 独立した少数の処理 |
+
+1000件を `Promise.all` で同時に投げると、DB や外部 API が受けきれずにエラーになることがあります。その場合は「10件ずつ」のように区切って並列化します。

@@ -110,3 +110,53 @@ function handle(user) {
 ```
 
 実務の Lambda ハンドラはほぼこの形です。読むときは「どんな場合に途中で return するか」を先に確認すると流れがつかめます。
+
+## 詳しく解説
+
+### コードの処理を追う：ステータスコードの判定
+
+```js
+function classify(status) {
+  if (status >= 500) {
+    return "サーバーエラー";
+  } else if (status >= 400) {
+    return "クライアントエラー";
+  }
+  return "成功";
+}
+
+classify(404);
+```
+
+`classify(404)` を呼んだときの流れ：
+
+1. 2行目：`404 >= 500` を評価 → false。この `{ }` は実行しない
+2. 4行目：`else if` に進み `404 >= 400` を評価 → true
+3. 5行目：`"クライアントエラー"` を返して **関数は終了**。8行目は実行されない
+
+> 条件は **上から順に** 調べられ、最初に true になったところだけが実行されます。そのため「範囲が広い条件を後ろに」書く必要があります。`status >= 400` を先に書くと、500 も「クライアントエラー」になってしまいます。
+
+### 要点：早期リターンで「残りのコードの前提」を作る
+
+```js
+export const handler = async (event) => {
+  if (!event.body) {
+    return { statusCode: 400, body: "body is required" };
+  }
+  const input = JSON.parse(event.body);
+  if (!input.itemId) {
+    return { statusCode: 400, body: "itemId is required" };
+  }
+  // ここに来た時点で「body があり、itemId もある」ことが保証されている
+  return { statusCode: 200, body: JSON.stringify({ ok: true }) };
+};
+```
+
+| 行 | 何をしているか | ここを通過した後に保証されること |
+|---|---|---|
+| 2〜4 | body が無ければ 400 で終了 | body がある |
+| 5 | 文字列を JSON として読む | input がオブジェクト |
+| 6〜8 | itemId が無ければ 400 で終了 | itemId がある |
+| 10 | 本来の処理 | すべての前提がそろっている |
+
+既存コードを読むときは、**関数の冒頭の if と return を先に読む** と「この関数がどんな入力を前提にしているか」がわかります。

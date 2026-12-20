@@ -115,3 +115,68 @@ async importFile(bucket: string, key: string) {
 ## 演習
 
 上の要件に「同じファイルが2回アップロードされたら、2回目は取り込まない」を追加するとしたら、どこに何を足しますか？（ヒント：6-3 冪等性）
+
+## 詳しく解説
+
+### 要点：なぜ S3 から直接 Lambda を呼ばずに SQS を挟むのか
+
+| 観点 | S3 → Lambda 直接 | S3 → SQS → Lambda |
+|---|---|---|
+| 失敗時の再試行 | 非同期呼び出しで最大2回。その後は失敗先へ | maxReceiveCount まで再試行、その後 DLQ に残る |
+| 失敗したファイルの確認 | 失敗先を設定していないと消える | DLQ を見れば一覧できる |
+| 流量の調整 | アップロードが集中すると一斉に起動 | 同時実行数を絞って DynamoDB を守れる |
+| 再処理 | 手動でイベントを作り直す | DLQ から元のキューに戻すだけ（redrive） |
+
+「失敗したら再処理したい」「後から確認したい」という要件に対して、**キューを挟むことで失敗を「残る形」にできる** のがポイントです。
+
+### コードの処理を追う：SQS の中に S3 イベントが入っている
+
+```ts
+for (const record of event.Records) {
+  const s3Event = JSON.parse(record.body) as S3Event;
+  for (const r of s3Event.Records ?? []) {
+    const key = decodeURIComponent(r.s3.object.key.replace(/\+/g, " "));
+    const result = await importService.importFile(r.s3.bucket.name, key);
+    await events.publish("ProductsImported", { key, ...result });
+  }
+}
+```
+
+| 行 | 処理 | 中身 |
+|---|---|---|
+| 1 | SQS のメッセージを1件ずつ | `record.body` は文字列 |
+| 2 | 文字列を parse すると **S3 のイベント** が出てくる | 封筒（SQS）の中に手紙（S3 イベント）が入っている |
+| 3 | S3 イベントの中のレコード（ファイル）を順に | `?? []` は、S3 が送るテスト用イベント（Records が無い）への備え |
+| 4 | キーを元に戻す（5-2） | |
+| 5 | 取り込み本体は service に任せる | handler は変換と呼び出しだけ（8-2） |
+| 6 | 完了を EventBridge に通知 | 通知の方法（メールか Slack か）は別の Lambda の関心事 |
+
+### コードの処理を追う：不正な行を分けて集める
+
+```ts
+rows.forEach((row, i) => {
+  const parsed = ProductRow.safeParse(row);
+  if (parsed.success) valid.push(parsed.data);
+  else errors.push({ line: i + 2, reason: parsed.error.message });
+});
+```
+
+| 行 | 処理 |
+|---|---|
+| 2 | 1行ずつ zod で検証。**例外を投げない** safeParse なので、1行の不正で全体が止まらない |
+| 3 | 正しい行は、型変換済みのデータとして valid に |
+| 4 | 不正な行は行番号と理由を errors に。`i + 2` は「0始まりの添字」を「見出し行を1行目とする CSV の行番号」に直すため |
+
+要件の「不正な行があっても他の行は取り込み、エラー行は後で確認できるように」が、この4行でそのまま実現されています。**要件の文章とコードの行を対応づけて読む** と、設計の意図がわかります。
+
+### 要点：演習のヒントを具体化する
+
+「同じファイルが2回アップロードされたら取り込まない」は、6-3 の `processOnce` がそのまま使えます。
+
+| 決めること | 案 |
+|---|---|
+| 冪等キーに何を使うか | `bucket + key + ETag`（ETag は内容が同じなら同じ値。名前が同じでも中身が違えば別物として扱える） |
+| どこでチェックするか | handler の5行目の前。service は「1ファイルを取り込む」ことだけに集中させる |
+| 記録をいつ消すか | TTL で数日後に自動削除 |
+
+商品コードをキーにした上書き（BatchWrite）なので、2回取り込んでもデータ自体は壊れません。それでも冪等キーを入れる価値があるのは、**通知が2回飛ぶ・処理コストが2倍かかる** のを防げるからです。

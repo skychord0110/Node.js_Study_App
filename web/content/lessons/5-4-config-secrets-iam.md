@@ -99,3 +99,68 @@ const config = {
 ```
 
 設定漏れがあるとコールドスタート時にすぐ失敗するので、デプロイ直後に気づけます。
+
+## 詳しく解説
+
+### 要点：なぜ秘密情報を環境変数に直接入れないのか
+
+Lambda の環境変数は、コンソールや `GetFunctionConfiguration` の権限があれば誰でも平文で読めます。CloudFormation のテンプレートや CDK のコードにも残ります。Secrets Manager に置けば、
+
+- 読める人を IAM で絞れる（`secretsmanager:GetSecretValue`）
+- 誰がいつ読んだか CloudTrail に残る
+- ローテーション（定期的な値の差し替え）ができる
+
+という利点があります。その代わり、取得のための API 呼び出しと、そのキャッシュをコードで書く必要があります。
+
+### コードの処理を追う：Promise ごとキャッシュする
+
+```ts
+let cached: Promise<{ apiKey: string }> | undefined;
+
+function getSecret() {
+  cached ??= sm
+    .send(new GetSecretValueCommand({ SecretId: process.env.SECRET_ID }))
+    .then((r) => JSON.parse(r.SecretString!));
+  return cached;
+}
+```
+
+| 呼び出し | `cached` の状態 | 3行目の動き | API 呼び出し |
+|---|---|---|---|
+| 1回目 | undefined | `??=` の右辺を実行し、**完了前の Promise** を代入 | 1回 |
+| 1回目の完了前に2回目 | 処理中の Promise | 既に値があるので何もしない。同じ Promise を返す | 0回 |
+| 3回目以降 | 完了済みの Promise | 同上。await すると即座に値が取れる | 0回 |
+
+`??=` は「左辺が null か undefined のときだけ代入する」演算子です。**値ではなく Promise をキャッシュする** のがポイントで、値をキャッシュする書き方だと、取得が終わる前に来た呼び出しがそれぞれ API を叩いてしまいます。
+
+### 要点：キャッシュの弱点と対策
+
+このままだと、取得に一度失敗すると **失敗した Promise がキャッシュに残り続け**、実行環境が破棄されるまで毎回失敗します。参考実装の `vapid.ts` のように、失敗時にキャッシュを捨てるのが安全です。
+
+```ts
+cached ??= load().catch((err) => {
+  cached = undefined; // 次の呼び出しで取り直す
+  throw err;
+});
+```
+
+また、ローテーションで値が変わっても古い値を使い続けるので、実務では「5分たったら取り直す」などの有効期限を付けることもあります。
+
+### コードの処理を追う：起動時の検証
+
+```ts
+function requireEnv(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`${name} is not set`);
+  return v;
+}
+const config = { tableName: requireEnv("TABLE_NAME") };
+```
+
+| 行 | 処理 |
+|---|---|
+| 2 | 環境変数は必ず **文字列か undefined**。数値が欲しければ自分で変換する |
+| 3 | 未設定ならその場で例外。ハンドラの外で呼ぶので INIT で失敗する |
+| 4 | 戻り値の型が `string` に確定するので、以降 `!` を書かずに済む |
+
+未設定のまま動き続け、DynamoDB に `TableName: undefined` を送って分かりにくいエラーになるより、起動直後に「TABLE_NAME is not set」と明確に失敗する方が、原因の特定がずっと早くなります。

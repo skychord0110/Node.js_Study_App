@@ -91,3 +91,76 @@ Express 5 では async ハンドラ内で throw した例外も自動でここ�
 
 - 500 の詳細（スタック・SQL）をレスポンスに含めない → ログにだけ出す
 - 4xx と 5xx を正しく分けると、監視（5xx アラーム）が意味を持つ
+
+## 詳しく解説
+
+### 要点：なぜ TypeScript の型だけでは足りないのか
+
+TypeScript の型チェックは **コンパイル時（実行前）** にしか働きません。実行時に外から届く JSON の中身は、書いた型とは無関係に何でも入り得ます。
+
+```ts
+type CreateOrder = { itemId: string; quantity: number };
+const input = req.body as CreateOrder; // 「そういうことにする」だけ
+input.quantity * 100;                   // 実際は "abc" かもしれない
+```
+
+`as` は型チェッカーを黙らせるだけで、中身は何も確かめていません。zod の `safeParse` は **実行時に本当に中身を調べる** ので、ここで初めて型と中身が一致します。
+
+### コードの処理を追う：safeParse の流れ
+
+```ts
+const CreateOrder = z.object({
+  itemId: z.string().min(1),
+  quantity: z.number().int().positive().max(100),
+});
+
+const parsed = CreateOrder.safeParse(req.body);
+if (!parsed.success) {
+  return res.status(400).json({ issues: parsed.error.issues });
+}
+const order = await createOrder(parsed.data);
+```
+
+`req.body` が `{ "itemId": "", "quantity": 1.5 }` のとき：
+
+| 行 | 処理 | 結果 |
+|---|---|---|
+| 1〜4 | 「正しい形」をルールとして定義（まだ何も検証しない） | |
+| 6 | ルールに照らして検証。**例外は投げず** 結果オブジェクトを返す | `success: false` |
+| 7〜9 | 失敗なので 400 を返して抜ける | issues に「itemId が短い」「quantity が整数でない」の2件 |
+| 10 | （成功時のみ）`parsed.data` は型も中身も保証済み | |
+
+`parse`（safe なし）は失敗時に例外を投げる版です。API の入力のように「失敗が普通に起こる」場所では、分岐が素直に書ける `safeParse` が向いています。
+
+### コードの処理を追う：エラーが共通ハンドラに届くまで
+
+```ts
+app.get("/orders/:id", async (req, res) => {
+  const order = await findOrder(req.params.id);
+  if (!order) throw new HttpError(404, "order not found");
+  res.json(order);
+});
+
+app.use((err, req, res, next) => {
+  if (err instanceof HttpError) return res.status(err.status).json({ message: err.message });
+  console.error(err);
+  res.status(500).json({ message: "internal error" });
+});
+```
+
+| ケース | 流れ | クライアントが受け取るもの |
+|---|---|---|
+| 注文が無い | 3行目で HttpError を throw → 7行目へ → 8行目で一致 | 404 `order not found` |
+| DB が落ちている | 2行目で例外 → 7行目へ → 8行目は不一致 → 9行目でログ | 500 `internal error` |
+| 正常 | 4行目で返す。7行目は通らない | 200 と注文データ |
+
+ポイントは **引数が4つのミドルウェアがエラー専用として扱われる** ことです。ルートの中では「何が起きたか」を throw するだけにして、「どう返すか」は1か所に集めます。こうすると、500 の詳細をうっかりクライアントに返してしまう事故も防げます。
+
+### 要点：4xx と 5xx の分け方
+
+| 誰の問題か | 返すコード | 監視でのあつかい |
+|---|---|---|
+| 呼び出し側（入力ミス・権限なし・存在しない） | 4xx | 増えても通常はアラーム不要 |
+| サーバー側（バグ・依存先の障害） | 5xx | アラーム対象 |
+
+入力ミスを 500 で返していると、5xx アラームが鳴りっぱなしになり、本当の障害に気づけなくなります。

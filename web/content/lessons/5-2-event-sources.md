@@ -89,3 +89,56 @@ export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
 - SQS の **可視性タイムアウト** は Lambda のタイムアウトより長く（目安6倍）
 - 何度も失敗するメッセージは **DLQ（maxReceiveCount）** へ
 - **同じイベントが2回来ても大丈夫か**（冪等性）は常に意識する → 6-3
+
+## 詳しく解説
+
+### 要点：同じハンドラでも「誰が呼ぶか」で責任が変わる
+
+| 方式 | 呼び出し元の待ち方 | Lambda の結果の使われ方 |
+|---|---|---|
+| 同期（API Gateway） | 結果が返るまで待つ | 返り値がそのまま HTTP レスポンスになる |
+| 非同期（S3, EventBridge） | 投げたらすぐ戻る | 返り値は捨てられる。失敗時だけ Lambda サービスが再試行 |
+| ポーリング（SQS） | Lambda サービスがキューから取りに行く | 成功ならメッセージ削除、失敗なら残って再配信 |
+
+非同期とポーリングでは、**エラーを投げることが「もう一度やって」という合図** になります。同期のときのように「エラーなら 500 を返して終わり」ではない点が大きな違いです。
+
+### コードの処理を追う：SQS の部分失敗
+
+```ts
+export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
+  const batchItemFailures: { itemIdentifier: string }[] = [];
+  for (const record of event.Records) {
+    try {
+      await processOrder(JSON.parse(record.body));
+    } catch (err) {
+      batchItemFailures.push({ itemIdentifier: record.messageId });
+    }
+  }
+  return { batchItemFailures };
+};
+```
+
+メッセージ A・B・C の3件がまとめて届き、B だけ失敗したとき：
+
+| 行 | 処理 | batchItemFailures |
+|---|---|---|
+| 2 | 失敗リストを空で用意 | `[]` |
+| 3〜5 | A を処理して成功 | `[]` |
+| 3〜7 | B で例外 → catch で B の ID を記録。ループは **止まらず** 続く | `[B]` |
+| 3〜5 | C を処理して成功 | `[B]` |
+| 10 | 失敗リストを返す | SQS は A と C を削除し、B だけ再配信 |
+
+もし try/catch を書かずに B の例外がハンドラの外まで出ると、**バッチ全体が失敗扱い** になり、成功していた A と C も再配信されます。A の処理が「メール送信」なら同じメールが2通届きます。これが部分失敗を返す理由です。
+
+### 要点：可視性タイムアウトとの関係
+
+SQS はメッセージを Lambda に渡すと、可視性タイムアウトの間それを他から見えなくします。Lambda の処理がこの時間を超えると、まだ処理中なのに **同じメッセージが別の実行環境に再配信** されます。可視性タイムアウトを Lambda のタイムアウトより十分長くする（目安6倍）のはこのためです。
+
+### 要点：S3 イベントのキーは URL エンコードされている
+
+```ts
+const rawKey = event.Records[0].s3.object.key;   // "reports/2026+12%E6%9C%88.csv"
+const key = decodeURIComponent(rawKey.replace(/\+/g, " ")); // "reports/2026 12月.csv"
+```
+
+空白や日本語を含むファイル名は、イベント内でエンコードされた形で届きます。そのまま GetObject に渡すと NoSuchKey になるので、デコードしてから使います。

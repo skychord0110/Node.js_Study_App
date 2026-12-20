@@ -97,3 +97,54 @@ Promise.allSettled([send(a), send(b)])
 ## 次のレッスンへ
 
 then のチェーンも、長くなると読みにくくなります。そこで、Promise を **同期処理のように書ける** 文法が async / await です。
+
+## 詳しく解説
+
+### コードの処理を追う：then チェーンの値の受け渡し
+
+```js
+getUser("u1")
+  .then((user) => {
+    console.log(user.name);
+    return getOrders(user.id);
+  })
+  .then((orders) => orders.length)
+  .then((count) => console.log(`${count}件`))
+  .catch((err) => console.error("失敗", err.message));
+```
+
+| 段 | 受け取る値 | return した値 | 次の段に渡るもの |
+|---|---|---|---|
+| 2行目 | getUser の結果（user） | getOrders(...) の **Promise** | Promise の **中身**（orders） |
+| 6行目 | orders | orders.length（数値） | その数値 |
+| 7行目 | count | なし | undefined |
+| 8行目 | どこかで失敗したときのエラー | | |
+
+> **then の中で Promise を return すると、その完了を待ってから中身を次に渡します。** これにより「ユーザー取得 → 注文取得」という順番が守られます。
+
+途中のどこかで失敗（reject）すると、残りの then は飛ばされて catch に直行します。
+
+### 要点：return を忘れるとどうなるか
+
+```js
+getUser("u1")
+  .then((user) => {
+    getOrders(user.id);
+  })
+  .then((orders) => console.log(orders));
+```
+
+3行目で return していないので、次の then には `undefined` が渡ります。さらに getOrders の完了を待たないので、getOrders が失敗しても catch で捕まえられません。**then の中では return を忘れない**、が鉄則です。
+
+### 要点：Promise.all の並行実行を時間で見る
+
+```js
+const [user, orders] = await Promise.all([getUser(id), getOrders(id)]);
+```
+
+| 方法 | getUser 300ms・getOrders 500ms のとき |
+|---|---|
+| 1つずつ待つ | 300 + 500 = 800ms |
+| Promise.all | 長い方の 500ms |
+
+`Promise.all` に渡した時点で **両方の処理が同時に始まります**。お互いの結果を必要としない処理なら、並行にするだけで速くなります。

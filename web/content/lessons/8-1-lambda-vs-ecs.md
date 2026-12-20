@@ -96,3 +96,65 @@ src/
 ## 演習
 
 あなたの案件のアプリはどちらで動いていますか？ その理由を、上の表の観点で説明できるか考えてみてください。
+
+## 詳しく解説
+
+### 要点：コストの考え方を数字で見る
+
+課金の仕組みが違うため、**アクセスの多さ** によって有利な方が入れ替わります。
+
+| アクセスの状況 | Lambda | ECS (Fargate) |
+|---|---|---|
+| 1日数百件、夜間ゼロ | 実行した分だけ。ほぼ無料枠に収まる | 最低1タスクが24時間動き続けるので、その時間分かかる |
+| 1秒に数百件が常に来る | 実行回数 × 時間が積み上がり割高になりやすい | 数タスクで捌けるなら定額に近く割安 |
+
+正確な金額は料金表とリクエストの処理時間で計算しますが、「待機時間にもお金がかかるのは ECS」「呼ばれた分だけかかるのは Lambda」という性質が判断の出発点です。
+
+### 要点：同時処理の違いがコードに与える影響
+
+| | Lambda | ECS |
+|---|---|---|
+| 1つの実行環境が同時に処理する数 | 1件 | 多数 |
+| ハンドラ外の変数 | 同じ環境の **次の** 呼び出しに引き継がれる | **同時に動く** 他のリクエストと共有される |
+| DB 接続のプール | 1〜2本で十分 | 同時処理数に合わせて10本程度 |
+| CPU を長く使う処理 | その呼び出しだけが遅くなる | 同じプロセスの **全リクエスト** が待たされる |
+
+最後の行は Node.js がシングルスレッドで動くことによるものです（3-3 イベントループ）。ECS で重い計算（大きな JSON の加工、画像処理など）をすると、その間は他のリクエストに応答できず、ヘルスチェックまで失敗することがあります。
+
+### コードの処理を追う：同じ業務ロジックを2つの入口から使う
+
+```ts
+// domain/createOrder.ts
+export async function createOrder(input: { itemId: string; quantity: number }) {
+  return { id: crypto.randomUUID(), ...input };
+}
+
+// lambda/handler.ts
+export const handler = async (event: APIGatewayProxyEventV2) => {
+  const order = await createOrder(JSON.parse(event.body ?? "{}"));
+  return { statusCode: 201, body: JSON.stringify(order) };
+};
+
+// ecs/server.ts
+app.post("/orders", async (req, res) => {
+  const order = await createOrder(req.body);
+  res.status(201).json(order);
+});
+```
+
+| 部分 | Lambda | ECS | 共通 |
+|---|---|---|---|
+| 入力の取り出し | `event.body` を parse（8行目） | `req.body`（express.json が parse 済み、14行目） | |
+| 処理本体 | | | `createOrder`（2〜4行目） |
+| 応答の形 | `{ statusCode, body }` を return | `res.status().json()` を呼ぶ | |
+
+入口が **変換だけ** を担当していれば、Lambda から ECS への移行（あるいはその逆）は入口ファイルを書き換えるだけで済み、業務ロジックのテストも1回書けば両方に効きます。
+
+### 要点：迷ったときの目安
+
+| 状況 | まず検討するもの |
+|---|---|
+| イベント駆動（S3 / SQS / スケジュール）、処理が短い | Lambda |
+| 一般的な Web API でアクセスが少ない・波がある | Lambda + API Gateway |
+| 15分を超える処理、常時接続、常に高負荷 | ECS |
+| 既存のコンテナ化されたアプリ、特定のミドルウェアが必要 | ECS |

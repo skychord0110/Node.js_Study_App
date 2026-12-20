@@ -6,6 +6,22 @@ import { marked } from "marked";
 import type { Chapter, Lesson, LessonMeta, QuizQuestion } from "./types";
 
 const CONTENT_DIR = path.join(process.cwd(), "content");
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// コードブロックに行番号を付ける（解説で「3行目」のように参照できるように）
+marked.use({
+  renderer: {
+    code({ text, lang }) {
+      const lines = text.replace(/\n$/, "").split("\n");
+      const numbered = lines.length >= 3 && lang !== "text";
+      const body = lines.map((l) => `<span class="line">${escapeHtml(l) || " "}</span>`).join("");
+      const label = lang ? `<span class="code-lang">${escapeHtml(lang)}</span>` : "";
+      return `<pre class="code${numbered ? " numbered" : ""}">${label}<code>${body}</code></pre>\n`;
+    },
+  },
+});
 const LESSON_DIR = path.join(CONTENT_DIR, "lessons");
 
 export function getChapters(): Chapter[] {

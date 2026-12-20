@@ -100,3 +100,54 @@ const ip = event.requestContext?.http?.sourceIp ?? "unknown";
 - `??`：左が `null`/`undefined` のときだけ右を使う（`0` や `""` は有効値として残る）
 
 `||` との違いは、`0 || 10` は `10` ですが `0 ?? 10` は `0` になる点です。
+
+## 詳しく解説
+
+### コードの処理を追う：Lambda で JSON を受け取って返す
+
+```js
+export const handler = async (event) => {
+  const body = JSON.parse(event.body ?? "{}");
+  const { itemId, quantity = 1, ...rest } = body;
+  const order = { ...rest, itemId, quantity, status: "pending" };
+  return { statusCode: 201, body: JSON.stringify(order) };
+};
+```
+
+`event.body` が `'{"itemId":"A-1","note":"急ぎ"}'`（文字列）のとき：
+
+| 行 | 処理 | 結果 |
+|---|---|---|
+| 2 | 文字列を JSON として読み、オブジェクトに変換 | `{ itemId: "A-1", note: "急ぎ" }` |
+| 3 | itemId を取り出す。quantity は無いのでデフォルト 1。残りは rest に | itemId="A-1", quantity=1, rest={ note: "急ぎ" } |
+| 4 | rest の中身を展開し、itemId・quantity・status を加えた新しいオブジェクト | `{ note: "急ぎ", itemId: "A-1", quantity: 1, status: "pending" }` |
+| 5 | オブジェクトを JSON 文字列に戻して返す | `'{"note":"急ぎ","itemId":"A-1",...}'` |
+
+> HTTP で送れるのは文字列だけなので、**受け取ったら parse、返すときは stringify** がセットです。
+
+### 要点：スプレッドは「後に書いたものが勝つ」
+
+```js
+const defaults = { region: "ap-northeast-1", timeout: 3000 };
+const a = { ...defaults, timeout: 10000 };
+const b = { timeout: 10000, ...defaults };
+```
+
+- a：defaults を展開した後に timeout を上書き → `timeout: 10000`
+- b：timeout を書いた後に defaults で上書き → `timeout: 3000`
+
+設定値のマージ（デフォルト値＋個別指定）でよく使うので、順番が意味を持つことを覚えておきましょう。
+
+### 要点：スプレッドのコピーは「浅い」
+
+```js
+const original = { name: "Sato", address: { pref: "Tokyo" } };
+const copy = { ...original };
+copy.name = "Suzuki";
+copy.address.pref = "Osaka";
+```
+
+- 3行目：original.name は "Sato" のまま（1段目はコピーされている）
+- 4行目：**original.address.pref も "Osaka" になる**（2段目は同じものを指している）
+
+入れ子のオブジェクトまで完全に複製したいときは `structuredClone(original)` を使います。

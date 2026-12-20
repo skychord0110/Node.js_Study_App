@@ -110,3 +110,57 @@ getUser(id, (err, user) => {
 ```
 
 読みにくく、エラー処理も漏れやすい。これを解決するために生まれたのが **Promise** と **async/await** です（3-4、3-5）。古い Lambda コードで `callback(null, response)` という形を見たら、この時代の書き方だと判断できます。
+
+## 詳しく解説
+
+### コードの処理を追う：非同期処理の実行順
+
+```js
+console.log("1: 開始");
+
+setTimeout(() => {
+  console.log("4: タイマー完了");
+}, 100);
+
+fs.readFile("/tmp/a.txt", "utf8", (err, data) => {
+  console.log("3: ファイル読み込み完了");
+});
+
+console.log("2: 終了");
+```
+
+| 時刻 | 何が起きているか | 表示 |
+|---|---|---|
+| 0ms | 1行目を実行 | 1: 開始 |
+| 0ms | 3行目：「100ms 後にこの関数を呼んで」とタイマーを登録して **すぐ次へ** | |
+| 0ms | 7行目：「ファイルを読んだらこの関数を呼んで」と OS に依頼して **すぐ次へ** | |
+| 0ms | 11行目を実行。ここで今の処理（同期処理）がすべて終わる | 2: 終了 |
+| 数ms | ファイル読み込みが完了 → 登録しておいた関数が呼ばれる | 3: ファイル読み込み完了 |
+| 100ms | タイマーが満了 → 登録しておいた関数が呼ばれる | 4: タイマー完了 |
+
+> **非同期関数は「依頼を出すだけ」ですぐ戻ってきます。** 結果を使う処理は、すべてコールバックの中に書く必要があります。
+
+### 要点：結果を外で使おうとする典型的な間違い
+
+```js
+let content;
+fs.readFile("/tmp/a.txt", "utf8", (err, data) => {
+  content = data;
+});
+console.log(content);
+```
+
+5行目の時点では、まだファイルは読み終わっていません（依頼を出しただけ）。そのため `undefined` が表示されます。「結果は後で届く」という感覚がつかめると、次の Promise / async/await が理解しやすくなります。
+
+### 要点：Lambda の古い書き方との対応
+
+```js
+exports.handler = (event, context, callback) => {
+  db.get(event.id, (err, item) => {
+    if (err) return callback(err);
+    callback(null, { statusCode: 200, body: JSON.stringify(item) });
+  });
+};
+```
+
+`callback(エラー, 結果)` を呼ぶと Lambda の実行が完了します。現在は `async` 関数で `return` するのが標準で、Node.js 24 以降のランタイムではこのコールバック形式のハンドラはサポートされなくなっています。古いコードの移行時に書き換えが必要になるポイントです。

@@ -94,3 +94,58 @@ export const orderService = {
 - `repo.save` は成功し `queue.publish` が失敗したら？ → 注文は保存されたのに 500 が返る。クライアントが再送すると **二重注文**（冪等性の問題）
 - `ZodError` は errorHandler でどう扱われる？ → 400 に変換していなければ 500 になってしまう
 - `catalogClient.getPrice` が遅いと？ → ALB のアイドルタイムアウト（既定60秒）に注意。クライアント側のタイムアウト設定を確認
+
+## 詳しく解説
+
+### コードの処理を追う：POST /orders が通る経路
+
+```ts
+app.use(requestLogger);
+app.get("/health", (_req, res) => res.send("ok"));
+app.use(express.json());
+app.use(authenticate);
+app.use("/orders", ordersRouter);
+app.use(errorHandler);
+```
+
+| 順 | 行 | 処理 | 失敗したら |
+|---|---|---|---|
+| 1 | 1 | ログ用に開始時刻を記録して次へ | |
+| 2 | 2 | パスが `/health` ではないので飛ばす | |
+| 3 | 3 | ボディの JSON を `req.body` に変換 | 壊れた JSON は 400 |
+| 4 | 4 | トークンを検証し `req.user` をセット | 401 を返してここで終了 |
+| 5 | 5 | `/orders` 以下なので ordersRouter へ。ルーター内では `/` として扱われる | |
+| 6 | 6 | （どこかで例外が起きたときだけ）エラーを応答に変換 | |
+
+**並び順そのものが仕様** になっている点に注目してください。`/health` が `authenticate` より前にあるのは、ALB のヘルスチェックがトークンを持っていないからです。もし順番を入れ替えると、ヘルスチェックが 401 で失敗し、全タスクが異常と判定されて入れ替えられ続けます。
+
+### コードの処理を追う：service の中で何が起きるか
+
+```ts
+async create(userId: string, input: CreateOrder) {
+  const price = await catalogClient.getPrice(input.itemId);
+  const order = { id: randomUUID(), userId, ...input, amount: price * input.quantity };
+  await repo.save(order);
+  await queue.publish("order-created", order);
+  return order;
+}
+```
+
+| 行 | 外部とのやり取り | 必要なもの（インフラ視点） | 失敗したときの状態 |
+|---|---|---|---|
+| 2 | 外部 API | 外への通信経路（NAT など）、タイムアウト | 何も書かれていない。安全に再試行できる |
+| 3 | なし | | |
+| 4 | DB | DB への経路、接続情報 | 何も書かれていない |
+| 5 | SQS | `sqs:SendMessage` 権限、VPC エンドポイント等 | **注文は保存済み** なのに 500 が返る |
+
+3行目の `...input` は、input の中身（itemId・quantity など）をそのまま展開して新しいオブジェクトに入れる書き方です。`id` は呼び出しのたびに新しく作られるので、クライアントが再送すると **別の ID の注文がもう1件** できます。これが「二重注文」の正体です。
+
+### 要点：この問題をどう直すか
+
+| 方法 | 考え方 |
+|---|---|
+| 冪等キー | クライアントが `Idempotency-Key` ヘッダーを付け、同じキーの2回目は1回目の結果を返す（6-3） |
+| Outbox パターン | 注文の保存と「送るべきメッセージ」の保存を同じトランザクションで行い、別の処理が後から SQS に送る |
+| 順番を見直す | 失敗しても困らない処理を先に、取り消せない処理を後にする |
+
+読むときは「正常に動くか」に加えて、**1行ごとに「ここで落ちたら何が残るか」** を表のように書き出すと、設計上の弱点が見えてきます。

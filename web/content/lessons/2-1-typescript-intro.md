@@ -97,3 +97,55 @@ let u: unknown = JSON.parse(text); // 何かわからない。使う前に確認
 ```
 
 既存コードに `any` が多い場所は、型の守りが無い＝バグが潜みやすい場所です。
+
+## 詳しく解説
+
+### コードの処理を追う：型チェックが見つけるバグ
+
+```ts
+type Order = { id: string; amount: number; coupon?: string };
+
+function applyCoupon(order: Order): number {
+  if (order.coupon === "HALF") {
+    return order.amount / 2;
+  }
+  return order.amount;
+}
+
+applyCoupon({ id: "o1", amount: "1000" });
+applyCoupon({ id: "o2", amount: 1000, coupon: "HALF" });
+```
+
+| 行 | tsc の判定 | 理由 |
+|---|---|---|
+| 1 | - | Order の形を定義。coupon は `?` 付きなので省略可 |
+| 3 | - | 引数は Order、戻り値は number と宣言 |
+| 11 | **エラー** | amount に文字列 "1000" を渡している（number が必要） |
+| 12 | OK | すべての項目が型どおり |
+
+JavaScript のままだと 11行目は実行できてしまい、`"1000" / 2` が `500` になったり、比較で予想外の結果になったりします。**TypeScript は実行前にこれを止めてくれます。**
+
+### 要点：型注釈を書く場所・書かない場所
+
+```ts
+export async function getOrder(id: string): Promise<Order | undefined> {
+  const res = await doc.send(new GetCommand({ TableName: TABLE, Key: { id } }));
+  const item = res.Item as Order | undefined;
+  return item;
+}
+```
+
+- 1行目：**関数の引数と戻り値には書く**（他のファイルから使われる「境界」なので）
+- 2行目：`res` には書かない（SDK の型から推論される）
+- 3行目：`as Order` は「この値は Order だと **私が保証する**」という宣言（型アサーション）。チェックではないので、DB の中身が違えば実行時に壊れます
+
+> `as` が多いコードは「型で守られていない場所」です。読むときに注意して見ましょう。
+
+### 要点：esbuild と tsc の役割分担
+
+| ツール | 型チェック | JS への変換 | 速さ |
+|---|---|---|---|
+| tsc | する | する | 遅め |
+| esbuild（CDK の NodejsFunction など） | **しない** | する | とても速い |
+
+CDK の `NodejsFunction` は esbuild を使うので、**型エラーがあってもデプロイできてしまいます**。CI で `tsc --noEmit` を必ず実行する理由です。

@@ -96,3 +96,65 @@ export const handler = async (event, context) => {
 | 上限 | Lambda `Throttles`、`ConcurrentExecutions` |
 
 インフラで作ったアラームが鳴ったとき、**ログのどの項目で絞り込めば原因に辿り着けるか** を意識してログを設計するのが、アプリとインフラの両方がわかる人の強みです。
+
+## 詳しく解説
+
+### 要点：構造化ログが調査を速くする理由
+
+文字列のログは人間が読むには楽ですが、機械で絞り込めません。
+
+| やりたいこと | 文字列ログ | JSON ログ |
+|---|---|---|
+| エラーだけ見る | "failed" を含む行を探す（誤検知あり） | `filter level = "error"` |
+| 特定の注文を追う | 文字列検索 | `filter orderId = "o-123"` |
+| 5分ごとの失敗件数 | 難しい | `stats count(*) by bin(5m)` |
+
+CloudWatch Logs Insights は、ログが JSON なら **項目を自動で認識** して、SQL のように絞り込み・集計ができます。
+
+### コードの処理を追う：Error を JSON にするときの落とし穴
+
+```ts
+const err = new Error("boom");
+console.log(JSON.stringify({ error: err }));
+console.log(JSON.stringify({ error: { name: err.name, message: err.message, stack: err.stack } }));
+```
+
+| 行 | 出力 |
+|---|---|
+| 2 | `{"error":{}}`（中身が消える） |
+| 3 | `{"error":{"name":"Error","message":"boom","stack":"Error: boom\n at ..."}}` |
+
+Error の name・message・stack は、JSON.stringify が対象にしない種類のプロパティ（列挙されないプロパティ）です。そのため 2行目のように **空のオブジェクトになってしまいます**。エラーをログに出すときは項目を明示的に取り出すか、Powertools の Logger のようにそれを自動でやってくれる仕組みを使います。
+
+### コードの処理を追う：Logs Insights のクエリ
+
+```
+fields @timestamp, msg, orderId, error.message
+| filter level = "error"
+| sort @timestamp desc
+| limit 50
+```
+
+| 行 | 処理 |
+|---|---|
+| 1 | 表示する項目を選ぶ。ネストした項目は `error.message` のようにドットでつなぐ |
+| 2 | level が error の行だけに絞る |
+| 3 | 新しい順に並べる |
+| 4 | 先頭 50 件だけ表示する |
+
+パイプ `|` で左から右へ処理をつなぐ考え方は、Linux のコマンドと同じです。
+
+### 要点：REPORT 行の読み方
+
+```
+REPORT RequestId: 3f... Duration: 812.4 ms Billed Duration: 813 ms
+Memory Size: 512 MB Max Memory Used: 498 MB Init Duration: 1203.7 ms
+```
+
+| 項目 | 読み取れること |
+|---|---|
+| Duration | ハンドラの実行時間。タイムアウト設定との余裕を見る |
+| Max Memory Used | 設定値に近ければメモリ不足の予兆。メモリを増やすと CPU も増える |
+| Init Duration | **この行があればコールドスタート**。ハンドラ外の処理が重いと長くなる |
+
+アラームが鳴ったら「メトリクスで時間帯を特定 → その時間の error ログを絞る → requestId で1件の流れを追う」という順で調べると効率的です。

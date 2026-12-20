@@ -90,3 +90,48 @@ const timeout2 = config.timeout ?? 30; // null / undefined のときだけ 30
 ```
 
 「0 や空文字を有効な値として扱いたい」なら `??` を使います。この違いはバグの原因になりやすいので要注意です（7-3 で再登場します）。
+
+## 詳しく解説
+
+### 要点1：=== と == の違いを処理で見る
+
+```js
+console.log(0 == "");      // true
+console.log(0 === "");     // false
+console.log(null == undefined);  // true
+console.log(null === undefined); // false
+```
+
+- `==` は比較の前に **型をそろえようと変換** します。`""` は数値に変換すると `0` になるので、1行目は `0 == 0` となって true
+- `===` は **型が違えばその時点で false**。変換しません
+
+変換のルールは複雑で覚える価値が低いので、「常に `===`」と決めてしまうのが実務の流儀です。
+
+### 要点2：|| と && は「値」を返す
+
+```js
+const name = input.name || "ゲスト";
+const city = user && user.address && user.address.city;
+```
+
+`||` と `&&` は true / false ではなく、**左右どちらかの値そのもの** を返します。
+
+| 式 | 動き | 結果 |
+|---|---|---|
+| `"Sato" \|\| "ゲスト"` | 左が truthy なので左を返す | "Sato" |
+| `"" \|\| "ゲスト"` | 左が falsy なので右を返す | "ゲスト" |
+| `user && user.address` | 左が falsy ならそこで止めて左を返す。truthy なら右を返す | user が無ければ undefined |
+
+2行目は「user が存在すれば address を、address が存在すれば city を」という古い書き方です。今は `user?.address?.city` と書けます（1-8）。
+
+### 要点3：|| と ?? の違いを値で比べる
+
+| input.limit | `input.limit \|\| 20` | `input.limit ?? 20` |
+|---|---|---|
+| undefined | 20 | 20 |
+| null | 20 | 20 |
+| 0 | **20**（0 は falsy） | **0** |
+| "" | **20** | **""** |
+| 50 | 50 | 50 |
+
+「件数 0 を指定したい」「空文字で更新したい」といった要件があるなら `??` を使います。この違いは不具合の原因として頻出です。

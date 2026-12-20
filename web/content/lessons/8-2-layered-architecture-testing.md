@@ -121,3 +121,84 @@ npx vitest           # ファイル変更を監視して自動実行
 ## このアプリでの例
 
 `web/lib/progress.ts`（純粋関数のロジック）と `progress.test.ts`、`notify/reminder.ts` と `reminder.test.ts` が同じ考え方で作られています。
+
+## 詳しく解説
+
+### 要点：なぜ層に分けるのか
+
+全部を handler に書くと、次のような困りごとが起きます。
+
+| 困りごと | 層に分けると |
+|---|---|
+| 業務ルールをテストしたいのに、DynamoDB や API Gateway のイベントを用意しないと動かない | service だけを、偽の repository でテストできる |
+| Lambda から ECS に移したい | handler だけ書き換えればよい |
+| DynamoDB から RDB に変えたい | repository だけ書き換えればよい |
+| どこに何が書いてあるかわからない | 「入力の変換」「業務ルール」「データの保存」で探す場所が決まる |
+
+### コードの処理を追う：依存を外から渡す
+
+```ts
+export interface OrderRepository {
+  save(order: Order): Promise<void>;
+  getStock(itemId: string): Promise<number>;
+}
+
+export function createOrderService(repo: OrderRepository) {
+  return {
+    async create(input: { itemId: string; quantity: number }) {
+      const stock = await repo.getStock(input.itemId);
+      if (stock < input.quantity) throw new OutOfStockError(input.itemId);
+      const order = { id: crypto.randomUUID(), ...input, status: "pending" as const };
+      await repo.save(order);
+      return order;
+    },
+  };
+}
+```
+
+| 行 | 役割 |
+|---|---|
+| 1〜4 | 「保存と在庫取得ができるもの」という **約束（インターフェース）** だけを決める。DynamoDB とは書いていない |
+| 6 | 約束を満たすものを **引数で受け取る**。本番では DynamoDB 版、テストでは偽物を渡す |
+| 9 | 在庫を取得（中身が DynamoDB か偽物かを service は知らない） |
+| 10 | 業務ルール：在庫が足りなければ専用のエラー |
+| 11 | 注文を作る。`as const` で status の型を `string` ではなく `"pending"` に固定 |
+| 12 | 保存 |
+
+このように必要な部品を外から渡す設計を **依存性の注入（DI）** と呼びます。service が自分で `new DynamoDBClient()` しないことが、テストしやすさの鍵です。
+
+### コードの処理を追う：テストで何を確かめているか
+
+```ts
+const fakeRepo = (stock: number) => ({
+  getStock: vi.fn(async () => stock),
+  save: vi.fn(async () => {}),
+});
+
+it("在庫が足りなければ保存せずにエラー", async () => {
+  const repo = fakeRepo(1);
+  await expect(createOrderService(repo).create({ itemId: "A", quantity: 2 }))
+    .rejects.toThrow(OutOfStockError);
+  expect(repo.save).not.toHaveBeenCalled();
+});
+```
+
+| 行 | 処理 |
+|---|---|
+| 1〜4 | 指定した在庫数を返すだけの偽 repository を作る関数。`vi.fn` は **呼ばれたかどうかを記録する** 関数 |
+| 7 | 在庫1の偽物を用意（準備：Arrange） |
+| 8 | 2個注文する（実行：Act） |
+| 9 | 「OutOfStockError で失敗すること」を確認（検証：Assert） |
+| 10 | 「save が一度も呼ばれていないこと」も確認 |
+
+10行目が大事です。エラーになることだけでなく、**エラーのときに副作用（保存）が起きていない** ことまで確かめることで、「エラーを投げる前にうっかり保存していた」というバグを防げます。
+
+### 要点：境界値をテストする
+
+| 在庫 | 注文数 | 期待 |
+|---|---|---|
+| 2 | 2 | 注文できる（ちょうど） |
+| 1 | 2 | エラー（1つ足りない） |
+| 3 | 2 | 注文できる（余裕あり） |
+
+バグは `<` と `<=` の書き間違いのように **境目** で起きやすいので、「ちょうど」と「1つ外れ」を必ずテストします。最初のテスト「在庫がちょうどなら注文できる」はこのためにあります。

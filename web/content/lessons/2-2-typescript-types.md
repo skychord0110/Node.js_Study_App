@@ -95,3 +95,61 @@ try { ... } catch (err) {
 ## 型はビルド時だけ
 
 型は実行時に消えます。API の入力や JSON.parse の結果は、型を付けても中身は保証されません。実行時チェックは第4章（4-3 zod）で扱います。
+
+## 詳しく解説
+
+### コードの処理を追う：ユニオン型と絞り込み
+
+```ts
+type Result =
+  | { ok: true; data: Order }
+  | { ok: false; error: string };
+
+function show(result: Result) {
+  if (result.ok) {
+    console.log(result.data.id);
+  } else {
+    console.log(result.error);
+  }
+}
+```
+
+| 行 | TypeScript が認識している result の型 |
+|---|---|
+| 5 | `{ ok: true; data } または { ok: false; error }` のどちらか |
+| 7（if の中） | `ok` が true の方だけ → `result.data` が使える |
+| 9（else の中） | `ok` が false の方だけ → `result.error` が使える |
+
+`ok` のような「種類を見分ける項目」を持つユニオン型を **判別可能なユニオン** と呼びます。if で調べると TypeScript が型を自動で絞り込み、存在しないプロパティへのアクセスをエラーにしてくれます。
+
+### 要点：ジェネリクスは「型の引数」
+
+```ts
+async function fetchJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  return (await res.json()) as T;
+}
+
+const user = await fetchJson<User>("/api/users/1");
+```
+
+- 1行目：`<T>` は「呼び出す人が後で決める型」の置き場所
+- 6行目：`<User>` を渡すと、T が User になり、戻り値が `Promise<User>` になる
+
+`Array<T>`、`Promise<T>`、`Map<K, V>` も同じ仕組みです。**`< >` の中は「中に入っているものの型」** と読めば OK です。
+
+### 要点：よく見る便利型の中身
+
+```ts
+interface User { id: string; name: string; email: string }
+
+type UpdateUser = Partial<Omit<User, "id">>;
+```
+
+| ステップ | 型 |
+|---|---|
+| `User` | `{ id; name; email }` すべて必須 |
+| `Omit<User, "id">` | `{ name; email }`（id を除く） |
+| `Partial<...>` | `{ name?; email? }`（すべて省略可） |
+
+「更新 API では id 以外の項目を、送られてきたものだけ更新する」という仕様が型で表現されています。

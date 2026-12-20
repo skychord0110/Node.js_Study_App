@@ -98,3 +98,76 @@ async function withRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
 
 - **リトライしてよいのは一時的な失敗だけ**（429、503、タイムアウト）。400 系をリトライしても無駄
 - リトライ × タイムアウトの合計が、Lambda のタイムアウトや API Gateway の 29 秒を超えないか確認
+
+## 詳しく解説
+
+### 要点：「成功したのに失敗扱い」が起きる仕組み
+
+| 時刻 | Lambda | 呼び出し側 |
+|---|---|---|
+| 0秒 | 決済 API を呼んで成功 | 結果を待っている |
+| 0.1秒 | DB に結果を書く途中でタイムアウト | |
+| 0.1秒 | | 「失敗した」と判断して再試行 |
+| 1秒 | 2回目の実行で、また決済 API を呼ぶ | **二重決済** |
+
+ネットワーク越しの処理では、「処理は成功したが、成功したという返事が届かなかった」が必ず起こり得ます。呼び出し側からは失敗と区別できないので、**受け取る側が同じ依頼を2回受けても大丈夫なように作る** しかありません。これが冪等性です。
+
+### コードの処理を追う：冪等キーで重複を弾く
+
+```ts
+async function processOnce(eventId: string, fn: () => Promise<void>) {
+  try {
+    await doc.send(new PutCommand({
+      TableName: "ProcessedEvents",
+      Item: { id: eventId },
+      ConditionExpression: "attribute_not_exists(id)",
+    }));
+  } catch (err) {
+    if ((err as Error).name === "ConditionalCheckFailedException") return;
+    throw err;
+  }
+  await fn();
+}
+```
+
+同じ eventId `e-1` のメッセージが2回届いたとき：
+
+| 回 | 3〜7行目の Put | 9行目 | 12行目 |
+|---|---|---|---|
+| 1回目 | e-1 はまだ無いので記録できる | 通らない | 本来の処理を実行 |
+| 2回目 | e-1 が既にあるので失敗 | 重複と判断して何もせず終了 | 実行されない |
+
+ポイントは「確認して、無ければ書く」を **条件付き書き込み1回** で行っていることです。Get で確認してから Put すると、2つの実行がほぼ同時に来たときに両方とも「まだ無い」と判断してしまいます（6-1 の在庫の例と同じ理屈）。
+
+### 要点：このコードの弱点
+
+12行目の `fn()` が失敗すると、記録だけが残って処理は終わっていない状態になり、再試行が来ても「処理済み」として飛ばされてしまいます。実務では、
+
+- 記録に「処理中」「完了」の状態を持たせ、完了したときに更新する
+- 「処理中」のまま一定時間たったものは再実行を許す
+
+といった工夫が必要です。Powertools の `makeIdempotent` はこれを実装済みなので、自作より安全です。
+
+### コードの処理を追う：指数バックオフとジッター
+
+```ts
+for (let attempt = 1; ; attempt++) {
+  try {
+    return await fn();
+  } catch (err) {
+    if (attempt >= maxAttempts || !isRetryable(err)) throw err;
+    const delay = Math.random() * 2 ** attempt * 100;
+    await new Promise((r) => setTimeout(r, delay));
+  }
+}
+```
+
+| attempt | 失敗時の待ち時間の上限（`2 ** attempt * 100`） | 実際の待ち時間 |
+|---|---|---|
+| 1 | 200ms | 0〜200ms のどこか |
+| 2 | 400ms | 0〜400ms のどこか |
+| 3 | （maxAttempts=3 なので投げ直して終了） | |
+
+`2 ** attempt` で間隔を倍々に伸ばすのが **指数バックオフ**、`Math.random()` で揺らぎを加えるのが **ジッター** です。障害時に何千ものクライアントが同じタイミングで一斉にリトライすると、回復しかけたサービスを再び潰してしまいます。揺らぎを入れることで、リトライが時間的に分散されます。
+
+7行目の `new Promise((r) => setTimeout(r, delay))` は「delay ミリ秒後に完了する Promise」を作る定番の書き方で、await と組み合わせると「指定時間待つ」になります。

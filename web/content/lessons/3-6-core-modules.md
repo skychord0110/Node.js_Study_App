@@ -85,3 +85,52 @@ process.memoryUsage();           // メモリ使用量（リーク調査）
 
 - Lambda の書き込み可能領域は `/tmp` だけ
 - ECS は読み取り専用ルートファイルシステムにしている場合、書き込み先をボリュームで用意する
+
+## 詳しく解説
+
+### コードの処理を追う：設定を起動時に検証する
+
+```ts
+function loadConfig() {
+  const tableName = process.env.TABLE_NAME;
+  const timeoutMs = Number(process.env.TIMEOUT_MS ?? "3000");
+  if (!tableName) throw new Error("TABLE_NAME is required");
+  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+    throw new Error(`TIMEOUT_MS is invalid: ${process.env.TIMEOUT_MS}`);
+  }
+  return { tableName, timeoutMs } as const;
+}
+
+export const config = loadConfig();
+```
+
+| 環境変数 | 3行目の timeoutMs | 結果 |
+|---|---|---|
+| TIMEOUT_MS 未設定 | Number("3000") → 3000 | OK |
+| TIMEOUT_MS="5000" | 5000 | OK |
+| TIMEOUT_MS="5s" | NaN | 6行目でエラー |
+| TABLE_NAME 未設定 | - | 4行目でエラー |
+
+11行目はモジュールのトップレベルなので、**Lambda ならコールドスタート時、ECS ならコンテナ起動時に1回だけ** 実行されます。設定ミスがあれば最初のリクエストですぐに失敗し、CloudWatch Logs にどの変数が悪いかが出ます。リクエストの途中で設定値が NaN だと気づくより、ずっと早く原因にたどり着けます。
+
+### 要点：path.join を使う理由
+
+```ts
+path.join("/tmp", "reports/", "/2026-12.csv");
+```
+
+結果は `/tmp/reports/2026-12.csv` です。文字列の連結（`"/tmp" + "/" + name`）だと、区切り文字が重複したり抜けたりします。path.join は余分な `/` を整理し、OS ごとの区切り文字の違いも吸収します。
+
+### 要点：Buffer は「バイト列」
+
+```ts
+const text = "日本";
+const buf = Buffer.from(text, "utf8");
+console.log(buf.length);
+console.log(buf.toString("base64"));
+```
+
+- 3行目：`6`（UTF-8 では日本語1文字が3バイト。文字数の 2 ではない）
+- 4行目：`"5pel5pys"`（バイト列を base64 文字列に）
+
+API Gateway のバイナリ対応（`isBase64Encoded`）や S3 オブジェクトの扱いでは、「文字列」と「バイト列」を区別する必要があります。サイズ制限（例：Lambda のレスポンス 6MB）もバイト数で数えられます。

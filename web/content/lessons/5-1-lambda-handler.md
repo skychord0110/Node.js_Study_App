@@ -93,3 +93,74 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
 ## このアプリでも使っています
 
 このリポジトリの `examples/aws-lambda/lambda/api.ts`（AWS で動かす場合の参考実装）が、まさにこの形です。ぜひ読んでみてください。
+
+## 詳しく解説
+
+### 要点：Lambda の実行環境のライフサイクル
+
+Lambda は呼ばれるたびにゼロから起動するわけではありません。一度作った **実行環境（小さなコンテナのようなもの）を使い回します**。
+
+| 段階 | 起きること | 実行されるコード |
+|---|---|---|
+| INIT（初回だけ） | 実行環境を作り、Node.js を起動し、ファイルを読み込む | ハンドラの **外**（import、クライアント作成） |
+| INVOKE（毎回） | イベントを渡してハンドラを呼ぶ | ハンドラの **中** |
+| 待機 | 次の呼び出しが来るまで環境を凍結して保持 | なし |
+| SHUTDOWN | しばらく呼ばれないと環境が破棄される | |
+
+INIT が走る呼び出しを **コールドスタート**、既存の環境を使い回す呼び出しを **ウォームスタート** と呼びます。同時に2件来ると、実行環境は2つ作られます（1つの環境は同時に1件しか処理しません）。
+
+### コードの処理を追う：外と中の実行回数
+
+```ts
+console.log("init");
+const ddb = new DynamoDBClient({});
+let count = 0;
+
+export const handler = async () => {
+  count++;
+  console.log(`invoke ${count}`);
+  return { statusCode: 200, body: String(count) };
+};
+```
+
+同じ実行環境に3回続けて呼び出しが来たとき：
+
+| 呼び出し | ログ | 返る body |
+|---|---|---|
+| 1回目（コールド） | `init` → `invoke 1` | `"1"` |
+| 2回目（ウォーム） | `invoke 2` | `"2"` |
+| 3回目（ウォーム） | `invoke 3` | `"3"` |
+
+1〜3行目は最初の1回しか実行されず、`count` の値は呼び出しをまたいで残ります。これが「クライアントは外で作る」理由で、接続や認証の準備が2回目以降は不要になります。逆に、**リクエストごとの値を外の変数に入れると、次の呼び出しに混ざる** ので注意します。なお実行環境はいつ破棄されるかわからないので、外の変数を「保存場所」として当てにしてはいけません。
+
+### コードの処理を追う：API Gateway のイベントから値を取り出す
+
+`POST /items/42?q=red`、ボディ `{"name":"pen"}` のとき：
+
+```ts
+const method = event.requestContext.http.method;
+const id = event.pathParameters?.id;
+const q = event.queryStringParameters?.q;
+const body = JSON.parse(event.body ?? "{}");
+```
+
+| 行 | 取り出すもの | 値 |
+|---|---|---|
+| 1 | HTTP メソッド | `"POST"` |
+| 2 | パスの `{id}` | `"42"`（文字列） |
+| 3 | クエリ | `"red"`。クエリが1つも無いと `queryStringParameters` 自体が undefined なので `?.` が必要 |
+| 4 | ボディ | **文字列で届く** ので parse する。ボディ無しなら `"{}"` を使う |
+
+Express の `req.params` / `req.query` / `req.body` と役割は同じで、置き場所の名前が違うだけです。
+
+### 要点：返り値の形
+
+```ts
+return {
+  statusCode: 201,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ id: "o-1" }),
+};
+```
+
+`body` は **文字列** でなければなりません。オブジェクトを直接入れると API Gateway がうまく返せず、500 になります。また、ハンドラ内で例外を投げて誰も catch しないと、API Gateway は 500（Internal Server Error）を返し、Lambda の `Errors` メトリクスが増えます。

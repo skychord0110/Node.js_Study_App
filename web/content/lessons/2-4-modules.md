@@ -99,3 +99,51 @@ export * from "./user-service.js";
 ```
 
 `index.ts` は「フォルダの窓口」になっていることが多いです。中身を探すときはその先のファイルを開きます。
+
+## 詳しく解説
+
+### コードの処理を追う：import の解決と実行順
+
+```ts
+// config.ts
+console.log("config 読み込み");
+export const TABLE = process.env.TABLE_NAME ?? "Orders";
+
+// repo.ts
+import { TABLE } from "./config.js";
+console.log("repo 読み込み");
+export const findOrder = (id: string) => `${TABLE}/${id}`;
+
+// handler.ts
+import { findOrder } from "./repo.js";
+console.log("handler 読み込み");
+export const handler = async () => findOrder("o1");
+```
+
+handler.ts を読み込んだときの出力順は `config 読み込み` → `repo 読み込み` → `handler 読み込み` です。
+
+1. handler.ts は先頭の import で repo.js を必要とする → repo.js を先に読み込む
+2. repo.js は config.js を必要とする → config.js を先に読み込み、**トップレベルのコードを実行**
+3. repo.js のトップレベルを実行 → handler.ts のトップレベルを実行
+
+> **モジュールのトップレベルのコードは、最初に import されたときに1回だけ実行されます。** Lambda で「ハンドラの外のコードはコールドスタート時に1回だけ」動くのは、この仕組みによるものです。2回目以降の import は、最初に作られたものを使い回します。
+
+### 要点：export の種類と import の対応表
+
+| export 側 | import 側 |
+|---|---|
+| `export const a = 1` | `import { a } from "./x.js"` |
+| `export function f() {}` | `import { f } from "./x.js"` |
+| `export default class C {}` | `import C from "./x.js"`（名前は自由） |
+| `export { a as b }` | `import { b } from "./x.js"` |
+| `export * from "./y.js"` | y の named export を x 経由で import できる |
+
+### 要点：エラーメッセージから方式の混在を見抜く
+
+| エラー | 原因 |
+|---|---|
+| `require is not defined in ES module scope` | ESM のファイルで require を使った |
+| `Cannot use import statement outside a module` | CommonJS として扱われるファイルで import を使った |
+| `ERR_MODULE_NOT_FOUND`（相対パス） | ESM で拡張子 `.js` を付け忘れた |
+
+Lambda のデプロイ後にこれらが出たら、package.json の `"type"`、ハンドラファイルの拡張子（.mjs / .cjs / .js）、ビルド設定の出力形式を確認します。
