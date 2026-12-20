@@ -11,7 +11,7 @@ export default function ReviewPage() {
   }
   return (
     <>
-      <h1>🔁 今日の復習</h1>
+      <h1>今日の復習</h1>
       <ReviewSession questions={questions} />
     </>
   );

@@ -22,8 +22,8 @@ export default function ReviewSession({ questions }: Props) {
     if (due.length === 0) {
       return (
         <div className="result">
-          <p>今日復習する問題はありません 🎉</p>
-          <p className="muted">クイズで間違えた問題は、翌日 → 3日後 → 7日後 → 14日後に再出題されます。</p>
+          <p>今日復習する問題はありません</p>
+          <p className="muted">クイズで間違えた問題は、翌日・3日後・7日後・14日後に再出題されます。</p>
           <Link className="cta" href="/">ホームへ</Link>
         </div>
       );

@@ -185,3 +185,43 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .switch-row { display: flex; gap: 10px; align-items: flex-start; }
 .switch-row input { width: 22px; height: 22px; margin-top: 4px; accent-color: var(--accent); }
 .switch-row small { display: block; color: var(--muted); font-size: 0.8rem; }
+
+/* ---- アイコン（lucide の線画アイコンで統一） ---- */
+svg.lucide { flex-shrink: 0; vertical-align: -0.18em; }
+h1 svg.lucide, h2 svg.lucide, h3 svg.lucide { color: var(--accent); vertical-align: -0.15em; margin-right: 2px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; letter-spacing: 0.02em; }
+.logo { color: var(--accent); }
+.tabbar a { gap: 2px; color: var(--muted); }
+.tabbar a:hover, .tabbar a:active { color: var(--text); }
+.tabbar svg.lucide { color: var(--text); }
+.check { display: inline-flex; align-items: center; justify-content: center; width: 20px; }
+.st-new { color: var(--muted); }
+.st-locked { color: #5b6878; }
+.st-current { color: #6fb3ff; }
+.st-learning { color: #e0b341; }
+.st-mastered { color: var(--accent); }
+.st-award { color: #e0b341; }
+.st-flame { color: #ff8a4c; vertical-align: -0.1em; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+.legend span { color: var(--muted); }
+.legend span svg { color: inherit; }
+.legend .st-current svg { color: #6fb3ff; } .legend .st-mastered svg { color: var(--accent); }
+.legend .st-learning svg { color: #e0b341; } .legend .st-award svg { color: #e0b341; } .legend .st-locked svg { color: #5b6878; }
+.cta { display: flex; flex-direction: column; gap: 2px; }
+.cta-secondary, .result-actions .cta { flex-direction: row; align-items: center; gap: 8px; }
+.cta-main { display: inline-flex; align-items: center; gap: 6px; }
+.chapter-name { display: inline-flex; align-items: flex-start; gap: 6px; }
+.section-head a { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
+.pager a { display: inline-flex; align-items: center; gap: 2px; text-decoration: none; }
+.verdict { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.verdict small { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+.explanation.ok .verdict { color: #7fd18b; }
+.explanation.ng .verdict { color: #ff8a80; }
+.toggle, .next { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.gate-title { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.result-score { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.chapter-no { display: inline-flex; align-items: center; gap: 6px; }
+.chapter-goal svg { color: var(--accent); }
+.goals h2 svg { color: var(--accent); }
+.keypoints h2 svg { color: #e0b341; }

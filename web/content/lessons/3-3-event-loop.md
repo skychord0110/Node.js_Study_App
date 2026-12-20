@@ -63,8 +63,8 @@ Node.js は **JavaScript を実行するスレッドが1本だけ** です。そ
 
 ```ts
 app.get("/report", (req, res) => {
-  const data = fs.readFileSync("/big.csv");   // ❌ 同期 I/O：全員待たされる
-  const result = heavyCalc(data);             // ❌ 重い CPU 処理も同じ
+  const data = fs.readFileSync("/big.csv");   // NG: 同期 I/O：全員待たされる
+  const result = heavyCalc(data);             // NG: 重い CPU 処理も同じ
   res.json(result);
 });
 ```

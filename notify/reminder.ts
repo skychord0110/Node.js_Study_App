@@ -9,14 +9,14 @@ export type Vapid = { subject: string; publicKey: string; privateKey: string };
 // url はアプリのスコープからの相対パス（GitHub Pages のサブパスに依存しないように）
 const MESSAGES: Record<Slot, Message[]> = {
   morning: [
-    { title: "🚃 おはようございます", body: "電車の5分で1レッスン進めましょう", url: "./" },
-    { title: "☕ 朝の5分ラーニング", body: "今日のレッスンが待っています。1問だけでもOK！", url: "./" },
-    { title: "🔥 連続記録をつなごう", body: "通勤時間に Node.js をひとつ理解しよう", url: "./" },
+    { title: "おはようございます", body: "電車の5分で1レッスン進めましょう", url: "./" },
+    { title: "朝の5分ラーニング", body: "今日のレッスンが待っています。1問だけでもOK！", url: "./" },
+    { title: "連続記録をつなごう", body: "通勤時間に Node.js をひとつ理解しよう", url: "./" },
   ],
   evening: [
-    { title: "🌆 おつかれさまです", body: "帰りの電車で今日の復習をしましょう", url: "review/" },
-    { title: "🔁 復習タイム", body: "間違えた問題を解き直して定着させよう", url: "review/" },
-    { title: "🚃 帰り道の5分", body: "今日まだ学習していなければ、1レッスンだけ進めよう", url: "./" },
+    { title: "おつかれさまです", body: "帰りの電車で今日の復習をしましょう", url: "review/" },
+    { title: "復習タイム", body: "間違えた問題を解き直して定着させよう", url: "review/" },
+    { title: "帰り道の5分", body: "今日まだ学習していなければ、1レッスンだけ進めよう", url: "./" },
   ],
 };
 

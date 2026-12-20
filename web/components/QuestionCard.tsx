@@ -1,4 +1,5 @@
 "use client";
+import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { QuizQuestion } from "@/lib/types";
 
@@ -50,7 +51,7 @@ export default function QuestionCard({ question, onAnswered, onNext, nextLabel }
       </div>
       {answered && (
         <div className={`explanation ${selected === question.answer ? "ok" : "ng"}`}>
-          <strong>{selected === question.answer ? "⭕ 正解！" : "❌ 不正解（復習リストに追加しました）"}</strong>
+          <strong className="verdict">{selected === question.answer ? <><Check size={18} /> 正解</> : <><X size={18} /> 不正解<small>復習リストに追加しました</small></>}</strong>
           <p>{question.explanation}</p>
           <button className="next" onClick={onNext}>{nextLabel}</button>
         </div>

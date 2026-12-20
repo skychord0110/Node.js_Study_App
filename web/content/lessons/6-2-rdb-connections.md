@@ -109,7 +109,7 @@ await prisma.$transaction([
 
 ```ts
 for (const order of orders) {
-  order.user = await prisma.user.findUnique({ where: { id: order.userId } }); // ❌ 件数分クエリ
+  order.user = await prisma.user.findUnique({ where: { id: order.userId } }); // NG: 件数分クエリ
 }
 ```
 

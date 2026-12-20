@@ -36,10 +36,10 @@ quiz:
 ## 構造化ログ
 
 ```ts
-// ❌ 検索・集計しにくい
+// NG: 検索・集計しにくい
 console.log("order " + orderId + " failed: " + err);
 
-// ✅ JSON で項目を分ける
+// OK: JSON で項目を分ける
 console.log(JSON.stringify({
   level: "error",
   msg: "order failed",

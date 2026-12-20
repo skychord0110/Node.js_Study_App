@@ -116,8 +116,8 @@ JavaScript の `this` は **「どう呼ばれたか」で決まります**。
 ```ts
 const controller = new UserController();
 
-app.get("/users", controller.list);                         // ❌ this が失われる
-app.get("/users", (req, res) => controller.list(req, res)); // ✅ アロー関数で包む
+app.get("/users", controller.list);                         // NG: this が失われる
+app.get("/users", (req, res) => controller.list(req, res)); // OK: アロー関数で包む
 ```
 
 または、クラス側でメソッドをアロー関数のフィールドとして定義する方法もあります。

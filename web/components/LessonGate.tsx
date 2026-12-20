@@ -1,4 +1,5 @@
 "use client";
+import { ChevronRight, Lock } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { lessonStatus } from "@/lib/progress";
@@ -15,9 +16,9 @@ export default function LessonGate({ lessons, index, children }: { lessons: Less
   const next = lessons[nextIndex];
   return (
     <div className="gate">
-      <p>🔒 このレッスンは、前のレッスンの知識を使います。</p>
+      <p className="gate-title"><Lock size={18} /> このレッスンは、前のレッスンの知識を使います</p>
       {next && (
-        <Link className="cta" href={`/lessons/${next.slug}/`}>▶ 先に {next.label} {next.title} へ</Link>
+        <Link className="cta" href={`/lessons/${next.slug}/`}>先に {next.label} {next.title} へ <ChevronRight size={18} /></Link>
       )}
       <button className="link-button" onClick={() => setForce(true)}>このまま読む</button>
     </div>

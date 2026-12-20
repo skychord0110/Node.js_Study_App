@@ -1,4 +1,5 @@
 "use client";
+import { Award, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { jstDate, PASS_RATE, recordAnswer, recordChapterTest, updateProgress } from "@/lib/progress";
@@ -41,7 +42,7 @@ export default function ChapterTest({ chapter, lessons, questions, nextChapter }
         <div className="result">
           <p>章末テストは、この章のレッスンをすべて終えると受けられます。</p>
           <p className="muted">残り：{remaining.map((l) => l.label).join("、")}</p>
-          <Link className="cta" href={`/lessons/${remaining[0].slug}/`}>▶ {remaining[0].label} {remaining[0].title}</Link>
+          <Link className="cta" href={`/lessons/${remaining[0].slug}/`}>{remaining[0].label} {remaining[0].title} <ChevronRight size={18} /></Link>
         </div>
       );
     }
@@ -49,7 +50,7 @@ export default function ChapterTest({ chapter, lessons, questions, nextChapter }
     return (
       <div className="result">
         <p>この章の問題から <strong>{count}問</strong> をランダムに出題します。<br />{PASS_RATE * 100}% 以上で合格です。</p>
-        {best && <p className="muted">これまでの最高：{Math.round(best.best * 100)}% {best.passedAt && `（🏅 ${best.passedAt} 合格）`}</p>}
+        {best && <p className="muted">これまでの最高：{Math.round(best.best * 100)}% {best.passedAt && `（${best.passedAt} 合格）`}</p>}
         <button className="cta" onClick={() => { setQueue(pick(questions, count)); setIndex(0); setScore(0); setWrong([]); }}>
           テストをはじめる
         </button>
@@ -62,7 +63,7 @@ export default function ChapterTest({ chapter, lessons, questions, nextChapter }
     const passed = rate >= PASS_RATE;
     return (
       <div className="result">
-        <p className="result-score">{passed ? "🏅 合格！" : "もう少し！"}</p>
+        <p className="result-score">{passed ? <><Award size={28} className="st-award" /> 合格</> : "もう少し"}</p>
         <p>{score} / {queue.length} 問正解（{Math.round(rate * 100)}%）</p>
         {wrong.length > 0 && (
           <div className="wrong-list">
@@ -72,7 +73,7 @@ export default function ChapterTest({ chapter, lessons, questions, nextChapter }
         )}
         <div className="result-actions">
           {passed && nextChapter && (
-            <Link className="cta" href={`/curriculum/#ch-${nextChapter.number}`}>▶ 第{nextChapter.number}章 {nextChapter.title} へ</Link>
+            <Link className="cta" href={`/curriculum/#ch-${nextChapter.number}`}>第{nextChapter.number}章 {nextChapter.title} へ <ChevronRight size={18} /></Link>
           )}
           <button className="cta cta-secondary" onClick={() => setQueue(null)}>もう一度受ける</button>
           <Link className="cta cta-secondary" href="/">ホームへ</Link>

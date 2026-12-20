@@ -1,4 +1,5 @@
 "use client";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { completeLesson, jstDate, recordAnswer, updateProgress } from "@/lib/progress";
@@ -39,9 +40,9 @@ export default function Quiz({ slug, questions, next }: Props) {
     return (
       <div className="result">
         <p className="result-score">{score} / {questions.length} 問正解</p>
-        <p>{perfect ? "完璧です！このレッスンは習得です ✅" : "間違えた問題は明日の復習に出てきます。復習で正解すると習得になります。"}</p>
+        <p>{perfect ? "全問正解。このレッスンは習得です。" : "間違えた問題は明日の復習に出てきます。復習で正解すると習得になります。"}</p>
         <div className="result-actions">
-          {next && <Link className="cta" href={next.href}>▶ 次：{next.title}</Link>}
+          {next && <Link className="cta" href={next.href}>次へ：{next.title} <ChevronRight size={18} /></Link>}
           {!perfect && <button className="cta cta-secondary" onClick={retry}>もう一度解く</button>}
           <Link className="cta cta-secondary" href="/">ホームへ</Link>
         </div>

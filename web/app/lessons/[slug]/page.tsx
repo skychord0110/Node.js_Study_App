@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight, NotebookPen, PencilLine, Target } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAllLessons, getChapters, getLesson, toMeta } from "@/lib/lessons";
@@ -35,15 +36,15 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
       <h1><span className="lesson-no">{lesson.label}</span>{lesson.title}</h1>
       <LessonGate lessons={lessons.map(toMeta)} index={index}>
         <section className="goals">
-          <h2>🎯 このレッスンで身につくこと</h2>
+          <h2><Target size={18} /> このレッスンで身につくこと</h2>
           <ul>{lesson.goals.map((g) => <li key={g}>{g}</li>)}</ul>
         </section>
         <div className="lesson-body" dangerouslySetInnerHTML={{ __html: lesson.html }} />
         <section className="keypoints">
-          <h2>📝 覚えておくこと</h2>
+          <h2><NotebookPen size={18} /> 覚えておくこと</h2>
           <ol>{lesson.keyPoints.map((k) => <li key={k}>{k}</li>)}</ol>
         </section>
-        <h2 className="quiz-heading">✍️ 確認クイズ</h2>
+        <h2 className="quiz-heading"><PencilLine size={20} /> 確認クイズ</h2>
         <p className="muted">上の「覚えておくこと」を思い出しながら答えましょう。間違えた問題は復習に出てきます。</p>
         <Quiz
           slug={lesson.slug}
@@ -56,9 +57,9 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
         />
       </LessonGate>
       <nav className="pager">
-        {prev ? <Link href={`/lessons/${prev.slug}/`}>← {prev.label}</Link> : <span />}
+        {prev ? <Link href={`/lessons/${prev.slug}/`}><ChevronLeft size={16} /> {prev.label}</Link> : <span />}
         <Link href="/curriculum/">目次</Link>
-        {next ? <Link href={`/lessons/${next.slug}/`}>{next.label} →</Link> : <span />}
+        {next ? <Link href={`/lessons/${next.slug}/`}>{next.label} <ChevronRight size={16} /></Link> : <span />}
       </nav>
     </article>
   );

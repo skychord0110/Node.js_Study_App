@@ -88,7 +88,7 @@ switch (event.requestContext.http.method) {
 ## 早期リターン（ガード節）
 
 ```js
-// ❌ ネストが深くて読みにくい
+// NG: ネストが深くて読みにくい
 function handle(user) {
   if (user) {
     if (user.active) {
@@ -101,7 +101,7 @@ function handle(user) {
   }
 }
 
-// ✅ 異常系を先に処理する
+// OK: 異常系を先に処理する
 function handle(user) {
   if (!user) return "not found";
   if (!user.active) return "inactive";

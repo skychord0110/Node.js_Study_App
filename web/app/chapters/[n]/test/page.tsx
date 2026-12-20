@@ -1,3 +1,4 @@
+import { Target } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAllLessons, getChapters, toMeta } from "@/lib/lessons";
@@ -26,8 +27,8 @@ export default async function ChapterTestPage({ params }: { params: Promise<{ n:
   return (
     <>
       <p className="crumb"><Link href={`/curriculum/#ch-${chapter.number}`}>第{chapter.number}章 {chapter.title}</Link></p>
-      <h1>🏁 第{chapter.number}章 章末テスト</h1>
-      <p className="chapter-goal">🎯 {chapter.goal}</p>
+      <h1>第{chapter.number}章 章末テスト</h1>
+      <p className="chapter-goal"><Target size={14} /> {chapter.goal}</p>
       <ChapterTest
         chapter={chapter.number}
         lessons={lessons.map(toMeta)}

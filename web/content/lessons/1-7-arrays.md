@@ -82,9 +82,9 @@ const paidTotal = orders
 - 1件ずつ `await` しながら処理する、途中で `break` したい → `for...of`
 
 ```js
-// ❌ forEach の中の await は待ってくれない（7-3 で詳しく）
+// NG: forEach の中の await は待ってくれない（7-3 で詳しく）
 orders.forEach(async (o) => await save(o));
-// ✅
+// OK
 for (const o of orders) await save(o);
 ```
 

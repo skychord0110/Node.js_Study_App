@@ -1,3 +1,5 @@
+import { BookOpen, Home, RotateCcw, Settings } from "lucide-react";
+import Logo from "@/components/Logo";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import RegisterSW from "@/components/RegisterSW";
@@ -24,14 +26,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ja">
       <body>
         <header className="topbar">
-          <Link href="/" className="brand">⬢ Node.js 通勤ラーニング</Link>
+          <Link href="/" className="brand"><Logo /> Node.js 通勤ラーニング</Link>
         </header>
         <main className="container">{children}</main>
         <nav className="tabbar">
-          <Link href="/">🏠<span>ホーム</span></Link>
-          <Link href="/curriculum/">📚<span>目次</span></Link>
-          <Link href="/review/">🔁<span>復習</span></Link>
-          <Link href="/settings/">⚙️<span>設定</span></Link>
+          <Link href="/"><Home size={22} strokeWidth={1.8} /><span>ホーム</span></Link>
+          <Link href="/curriculum/"><BookOpen size={22} strokeWidth={1.8} /><span>目次</span></Link>
+          <Link href="/review/"><RotateCcw size={22} strokeWidth={1.8} /><span>復習</span></Link>
+          <Link href="/settings/"><Settings size={22} strokeWidth={1.8} /><span>設定</span></Link>
         </nav>
         <RegisterSW />
       </body>
