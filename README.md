@@ -5,8 +5,10 @@ Lambda / ECS で動く Node.js アプリを「読める・設計できる・書�
 
 ## 機能
 
-- 1レッスン約5分の短い単元（全8レッスン）＋確認クイズ
-  - JS/TS基礎 → Node.jsの核心 → 実務パターン → コードを読む → 設計演習
+- 全7章・28レッスン（1レッスン約5〜8分）＋確認クイズ。目次画面で章ごとの目標と進捗が一覧できる
+  - STEP1 読める：1章 JS/TS の基礎 → 2章 Node.js の仕組み
+  - STEP2 書ける：3章 Web API（Express / ECS）→ 4章 Lambda → 5章 データ（DynamoDB / RDB・冪等性）
+  - STEP3 作れる・直せる：6章 実務コードを読む → 7章 設計・テスト・改修
 - 間違えた問題の復習（間隔反復：翌日 → 3日後 → 7日後 → 14日後）
 - 連続学習日数・進捗表示（端末内の localStorage に保存）
 - オフライン対応（一度開けば電車の圏外でも読める）
@@ -27,7 +29,8 @@ GitHub Actions（cron: 8:10 / 18:10 JST）── notify/send-reminder.ts（Node.
 
 ```
 web/                         フロント（Next.js 16 / React 19 / 静的エクスポート）
-  content/lessons/*.md       教材（Markdown + frontmatter にクイズ）← レッスン追加はここ
+  content/chapters.yml       章の定義（タイトル・到達目標）
+  content/lessons/*.md       教材（<章>-<番号>-<名前>.md、frontmatter にクイズ）← レッスン追加はここ
   lib/progress.ts            進捗・連続日数・間隔反復のロジック（テストあり）
   lib/push.ts                Web Push 購読（ブラウザ側）
   scripts/generate-sw.mjs    ビルド後に Service Worker を生成（オフライン + 通知受信）
@@ -99,4 +102,4 @@ npm test
 
 ## レッスンの追加
 
-`web/content/lessons/` に `NN-slug.md` を追加します。frontmatter の書式は既存ファイルを参照してください（`npm test` で書式チェックされます）。
+`web/content/lessons/` に `<章>-<番号>-<名前>.md`（例 `3-5-auth.md`）を追加し、frontmatter の `chapter` / `order` をファイル名と合わせます。frontmatter の書式は既存ファイルを参照してください（`npm test` で書式チェックされます）。

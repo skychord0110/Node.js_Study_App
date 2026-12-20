@@ -2,17 +2,16 @@
 import Link from "next/link";
 import { dueReviews, streak } from "@/lib/progress";
 import { useProgress } from "@/lib/useProgress";
-import { TRACK_LABELS, type LessonMeta, type Track } from "@/lib/types";
+import type { Chapter, LessonMeta } from "@/lib/types";
 
-export default function HomeDashboard({ lessons }: { lessons: LessonMeta[] }) {
+export default function HomeDashboard({ chapters, lessons }: { chapters: Chapter[]; lessons: LessonMeta[] }) {
   const { progress, today, ready } = useProgress();
   const doneCount = lessons.filter((l) => progress.completed[l.slug]).length;
   const next = lessons.find((l) => !progress.completed[l.slug]);
   const reviewCount = ready ? dueReviews(progress, today).length : 0;
   const days = ready ? streak(progress, today) : 0;
   const studiedToday = progress.studyDays.includes(today);
-
-  const tracks = [...new Set(lessons.map((l) => l.track))] as Track[];
+  const nextChapter = chapters.find((c) => c.number === next?.chapter);
 
   return (
     <>
@@ -38,31 +37,36 @@ export default function HomeDashboard({ lessons }: { lessons: LessonMeta[] }) {
       )}
       {next ? (
         <Link href={`/lessons/${next.slug}/`} className="cta">
-          ▶ 次のレッスン：{next.title}
+          <small>第{next.chapter}章 {nextChapter?.title}</small>
+          ▶ {next.label} {next.title}
           <small>約{next.minutes}分</small>
         </Link>
       ) : (
         <p className="cta cta-done">🎉 全レッスン完了！復習で定着させましょう</p>
       )}
 
-      {tracks.map((track) => (
-        <section key={track}>
-          <h2 className="track-title">{TRACK_LABELS[track]}</h2>
-          <ul className="lesson-list">
-            {lessons.filter((l) => l.track === track).map((l) => (
-              <li key={l.slug}>
-                <Link href={`/lessons/${l.slug}/`}>
-                  <span className="check">{progress.completed[l.slug] ? "✅" : "⬜"}</span>
-                  <span className="lesson-text">
-                    <strong>{l.title}</strong>
-                    <small>{l.summary}</small>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <div className="section-head">
+        <h2>カリキュラム</h2>
+        <Link href="/curriculum/">目次を見る →</Link>
+      </div>
+      <ul className="chapter-list">
+        {chapters.map((c) => {
+          const items = lessons.filter((l) => l.chapter === c.number);
+          const done = items.filter((l) => progress.completed[l.slug]).length;
+          const isCurrent = c.number === next?.chapter;
+          return (
+            <li key={c.number}>
+              <Link href={`/curriculum/#ch-${c.number}`} className={isCurrent ? "current" : ""}>
+                <span className="chapter-row">
+                  <span>{done === items.length ? "✅" : isCurrent ? "▶️" : "⬜"} 第{c.number}章 {c.title}</span>
+                  <span className="chapter-count">{done}/{items.length}</span>
+                </span>
+                <span className="mini-bar"><span style={{ width: `${(done / items.length) * 100}%` }} /></span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </>
   );
 }

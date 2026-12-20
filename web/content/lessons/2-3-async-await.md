@@ -1,7 +1,7 @@
 ---
 title: Promise と async/await
-track: node-core
-order: 4
+chapter: 2
+order: 3
 minutes: 6
 summary: 非同期処理の書き方、並列化（Promise.all）、await忘れなどの典型的なバグを押さえる
 quiz:

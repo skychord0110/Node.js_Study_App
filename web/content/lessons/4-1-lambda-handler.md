@@ -1,7 +1,7 @@
 ---
 title: Lambda ハンドラの構造とコールドスタート
-track: practice
-order: 5
+chapter: 4
+order: 1
 minutes: 6
 summary: ハンドラの外と中で何を書くべきか、API Gateway イベントの扱い方を理解する
 quiz:

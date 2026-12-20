@@ -1,7 +1,7 @@
 ---
 title: イベントループ ― シングルスレッドで並行処理する仕組み
-track: node-core
-order: 3
+chapter: 2
+order: 2
 minutes: 6
 summary: Node.jsが1スレッドで大量のI/Oを捌ける理由と、ブロッキングの危険性を理解する
 quiz:

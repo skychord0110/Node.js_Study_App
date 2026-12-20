@@ -1,7 +1,7 @@
 ---
 title: AWS SDK for JavaScript v3 の読み方
-track: practice
-order: 6
+chapter: 4
+order: 3
 minutes: 5
 summary: Client + Command + send のパターンと、DynamoDB DocumentClient、エラー処理を押さえる
 quiz:

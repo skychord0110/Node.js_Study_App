@@ -1,0 +1,30 @@
+# カリキュラムの章立て。レッスンは content/lessons/<章>-<番号>-<名前>.md
+# stage: read（読める）→ write（書ける）→ build（作れる・直せる）
+- number: 1
+  title: JavaScript / TypeScript の基礎
+  stage: read
+  goal: 実務コードに出てくる文法（分割代入・アロー関数・クラス・型・import）を見て意味がわかる
+- number: 2
+  title: Node.js の仕組み
+  stage: read
+  goal: イベントループと async/await を理解し、「なぜこの順番で動くのか」を説明できる
+- number: 3
+  title: Web API の基礎（ECS で動くアプリ）
+  stage: write
+  goal: Express の API がリクエストを受けてレスポンスを返すまでを追え、エンドポイントを追加できる
+- number: 4
+  title: Lambda で動かす
+  stage: write
+  goal: Lambda ハンドラ・イベント・SDK・設定・ログを理解し、関数を書いて運用できる
+- number: 5
+  title: データとつなぐ
+  stage: write
+  goal: DynamoDB / RDB へのアクセスコードを読み書きでき、冪等性とリトライを考慮できる
+- number: 6
+  title: 実務コードを読む
+  stage: build
+  goal: 初見のリポジトリで処理の流れ・必要な権限・潜在的な不具合を特定できる
+- number: 7
+  title: 設計して作る・直す
+  stage: build
+  goal: 要件から Lambda / ECS を選び、層に分けて実装・テストし、既存コードを安全に改修できる

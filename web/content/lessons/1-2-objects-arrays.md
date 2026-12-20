@@ -1,6 +1,6 @@
 ---
 title: オブジェクト・配列・分割代入
-track: js-basics
+chapter: 1
 order: 2
 minutes: 5
 summary: 実務コードで頻出の分割代入、スプレッド構文、map/filter、?. と ?? を読めるようにする

@@ -1,11 +1,19 @@
-// ビルド時（サーバー側）だけで使う。content/lessons/*.md を読み込んで HTML に変換する。
+// ビルド時（サーバー側）だけで使う。content/ 以下を読み込んで HTML に変換する。
 import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import { marked } from "marked";
-import type { Lesson, LessonMeta, QuizQuestion } from "./types";
+import type { Chapter, Lesson, LessonMeta, QuizQuestion } from "./types";
 
-const LESSON_DIR = path.join(process.cwd(), "content", "lessons");
+const CONTENT_DIR = path.join(process.cwd(), "content");
+const LESSON_DIR = path.join(CONTENT_DIR, "lessons");
+
+export function getChapters(): Chapter[] {
+  const raw = fs.readFileSync(path.join(CONTENT_DIR, "chapters.yml"), "utf8");
+  // gray-matter の YAML パーサーを流用する
+  const { data } = matter(`---\nchapters:\n${raw.replace(/^/gm, "  ")}\n---\n`);
+  return (data.chapters as Chapter[]).sort((a, b) => a.number - b.number);
+}
 
 function load(file: string): Lesson {
   const raw = fs.readFileSync(path.join(LESSON_DIR, file), "utf8");
@@ -21,8 +29,9 @@ function load(file: string): Lesson {
   return {
     slug,
     title: data.title,
-    track: data.track,
+    chapter: data.chapter,
     order: data.order,
+    label: `${data.chapter}-${data.order}`,
     minutes: data.minutes ?? 5,
     summary: data.summary ?? "",
     html: marked.parse(content, { async: false }),
@@ -30,12 +39,16 @@ function load(file: string): Lesson {
   };
 }
 
+let cache: Lesson[] | undefined;
+
+/** 章 → 章内の順番で並べた全レッスン */
 export function getAllLessons(): Lesson[] {
-  return fs
+  cache ??= fs
     .readdirSync(LESSON_DIR)
     .filter((f) => f.endsWith(".md"))
     .map(load)
-    .sort((a, b) => a.order - b.order);
+    .sort((a, b) => a.chapter - b.chapter || a.order - b.order);
+  return cache;
 }
 
 export function getLesson(slug: string): Lesson | undefined {
@@ -43,6 +56,6 @@ export function getLesson(slug: string): Lesson | undefined {
 }
 
 export function toMeta(l: Lesson): LessonMeta {
-  const { slug, title, track, order, minutes, summary } = l;
-  return { slug, title, track, order, minutes, summary };
+  const { slug, title, chapter, order, label, minutes, summary } = l;
+  return { slug, title, chapter, order, label, minutes, summary };
 }

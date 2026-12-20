@@ -1,6 +1,6 @@
 ---
 title: 変数・型・関数 ― Java/Pythonと比べてみる
-track: js-basics
+chapter: 1
 order: 1
 minutes: 5
 summary: const/let、TypeScriptの型注釈、アロー関数をJava・Pythonと対比で押さえる

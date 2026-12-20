@@ -1,7 +1,7 @@
 ---
 title: 設計演習：Lambda と ECS どちらにする？
-track: design
-order: 8
+chapter: 7
+order: 1
 minutes: 6
 summary: 要件から実行基盤を選び、Node.jsのコード構成をどう変えるかを考える
 quiz:

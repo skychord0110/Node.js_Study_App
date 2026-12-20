@@ -9,13 +9,29 @@ export type QuizQuestion = {
   explanation: string;
 };
 
-export type Track = "js-basics" | "node-core" | "practice" | "code-reading" | "design";
+export type Stage = "read" | "write" | "build";
+
+export const STAGE_LABELS: Record<Stage, { label: string; desc: string }> = {
+  read: { label: "STEP1 読める", desc: "文法と Node.js の動きがわかる" },
+  write: { label: "STEP2 書ける", desc: "API・Lambda・DB アクセスを書ける" },
+  build: { label: "STEP3 作れる・直せる", desc: "読解・設計・改修ができる" },
+};
+
+export type Chapter = {
+  number: number;
+  title: string;
+  stage: Stage;
+  /** この章を終えるとできるようになること */
+  goal: string;
+};
 
 export type LessonMeta = {
   slug: string;
   title: string;
-  track: Track;
+  chapter: number;
   order: number;
+  /** 表示用の番号 例: "2-3" */
+  label: string;
   minutes: number;
   summary: string;
 };
@@ -23,12 +39,4 @@ export type LessonMeta = {
 export type Lesson = LessonMeta & {
   html: string;
   quiz: QuizQuestion[];
-};
-
-export const TRACK_LABELS: Record<Track, string> = {
-  "js-basics": "JS/TS基礎",
-  "node-core": "Node.jsの核心",
-  practice: "実務パターン",
-  "code-reading": "コードを読む",
-  design: "設計演習",
 };

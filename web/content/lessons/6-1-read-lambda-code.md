@@ -1,7 +1,7 @@
 ---
 title: 実務風Lambdaのコードを読む
-track: code-reading
-order: 7
+chapter: 6
+order: 1
 minutes: 6
 summary: S3イベントで動くLambdaを読み、処理の流れと潜在的な問題点を答える
 quiz:

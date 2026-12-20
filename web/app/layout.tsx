@@ -29,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="container">{children}</main>
         <nav className="tabbar">
           <Link href="/">🏠<span>ホーム</span></Link>
+          <Link href="/curriculum/">📚<span>目次</span></Link>
           <Link href="/review/">🔁<span>復習</span></Link>
           <Link href="/settings/">⚙️<span>設定</span></Link>
         </nav>
