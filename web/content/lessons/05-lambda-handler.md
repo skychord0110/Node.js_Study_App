@@ -82,4 +82,4 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
 
 ## このアプリでも使っています
 
-このアプリの通知登録 API（`infra/lambda/subscribe.ts`）が、まさにこの形です。ぜひ読んでみてください。
+このリポジトリの `examples/aws-lambda/lambda/api.ts`（AWS で動かす場合の参考実装）が、まさにこの形です。ぜひ読んでみてください。

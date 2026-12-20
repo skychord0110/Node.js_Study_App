@@ -1,9 +1,10 @@
-// Web Push の購読（ブラウザ側）。
+// Web Push の購読（ブラウザ側）。サーバーを持たない無料構成：
 // 1. Service Worker の PushManager で購読情報（endpoint + 鍵）を作る
-// 2. それを API（Lambda）に送って DynamoDB に保存してもらう
-// 3. 毎日 8:10 / 18:10 に EventBridge Scheduler → Lambda が全購読者に送信する
+// 2. 購読情報（JSON）を画面に表示 → GitHub リポジトリの Secret「PUSH_SUBSCRIPTIONS」に貼り付ける
+// 3. GitHub Actions が毎日 8:10 / 18:10 (JST) に Node.js スクリプトで通知を送る
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? ""; // 同一オリジン（CloudFront の /api/*）が基本
+/** VAPID 公開鍵。ビルド時に GitHub の Variables から埋め込む（公開しても問題ない鍵） */
+export const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 
 export function isPushSupported(): boolean {
   return (
@@ -42,38 +43,26 @@ export async function getCurrentSubscription(): Promise<PushSubscription | null>
   return reg.pushManager.getSubscription();
 }
 
-export async function subscribePush(): Promise<void> {
+/** 購読して、Secret に貼り付けるための JSON を返す */
+export async function subscribePush(): Promise<string> {
+  if (!VAPID_PUBLIC_KEY) throw new Error("VAPID 公開鍵が設定されていません（README の手順を確認してください）");
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("通知が許可されませんでした");
-
-  const res = await fetch(`${API_BASE}/api/push/public-key`);
-  if (!res.ok) throw new Error(`公開鍵の取得に失敗しました (${res.status})`);
-  const { publicKey } = (await res.json()) as { publicKey: string };
 
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.subscribe({
     userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(publicKey),
+    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
   });
+  return subscriptionToSecret(sub);
+}
 
-  const save = await fetch(`${API_BASE}/api/subscriptions`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ subscription: sub.toJSON() }),
-  });
-  if (!save.ok) {
-    await sub.unsubscribe();
-    throw new Error(`購読の保存に失敗しました (${save.status})`);
-  }
+export function subscriptionToSecret(sub: PushSubscription): string {
+  const { endpoint, keys } = sub.toJSON();
+  return JSON.stringify({ endpoint, keys });
 }
 
 export async function unsubscribePush(): Promise<void> {
   const sub = await getCurrentSubscription();
-  if (!sub) return;
-  await fetch(`${API_BASE}/api/subscriptions`, {
-    method: "DELETE",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ endpoint: sub.endpoint }),
-  }).catch(() => undefined); // サーバー側は送信失敗(410)時にも掃除されるので、失敗しても続行
-  await sub.unsubscribe();
+  await sub?.unsubscribe();
 }

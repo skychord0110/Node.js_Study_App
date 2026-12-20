@@ -1,14 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import RegisterSW from "@/components/RegisterSW";
+import { BASE_PATH } from "@/lib/basePath";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Node.js 通勤ラーニング",
   description: "Lambda / ECS で動く Node.js を読んで・設計して・書けるようになるための学習アプリ",
-  manifest: "/manifest.webmanifest",
+  manifest: `${BASE_PATH}/manifest.webmanifest`,
   appleWebApp: { capable: true, title: "Node学習", statusBarStyle: "black-translucent" },
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+  icons: { icon: `${BASE_PATH}/icons/icon-192.png`, apple: `${BASE_PATH}/icons/apple-touch-icon.png` },
 };
 
 export const viewport: Viewport = {

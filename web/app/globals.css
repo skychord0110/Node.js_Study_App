@@ -114,3 +114,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .card ul { padding-left: 1.2em; }
 .notice { background: var(--panel-2); padding: 10px 12px; border-radius: 8px; font-size: 0.9rem; }
 .error { color: #ff8a80; font-size: 0.9rem; }
+.secret-box { margin-top: 12px; }
+.secret-box textarea {
+  width: 100%; background: var(--code-bg); color: var(--text); border: 1px solid var(--panel-2);
+  border-radius: 8px; padding: 8px; font-family: ui-monospace, monospace; font-size: 0.75rem; margin-bottom: 8px;
+}

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { QuizQuestion } from "@/lib/types";
 
 /** 選択肢の並びを毎回シャッフルして、位置で覚えてしまうのを防ぐ */
@@ -20,7 +20,9 @@ type Props = {
 };
 
 export default function QuestionCard({ question, onAnswered, onNext, nextLabel }: Props) {
-  const [order] = useState(() => shuffledOrder(question.choices.length));
+  // サーバー側の HTML と一致させるため、最初は元の順番で描画し、表示後にシャッフルする
+  const [order, setOrder] = useState(() => question.choices.map((_, i) => i));
+  useEffect(() => setOrder(shuffledOrder(question.choices.length)), [question.choices.length]);
   const [selected, setSelected] = useState<number | null>(null);
   const answered = selected !== null;
 

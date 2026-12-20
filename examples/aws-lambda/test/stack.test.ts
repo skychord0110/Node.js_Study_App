@@ -7,7 +7,7 @@ const app = new cdk.App();
 const stack = new LearningAppStack(app, "Test", {
   env: { account: "123456789012", region: "ap-northeast-1" },
   vapidSecretName: "nodejs-learning-app/vapid",
-  webAssetPath: new URL("../../web/out", import.meta.url).pathname,
+  webAssetPath: new URL("../../../web/out", import.meta.url).pathname,
 });
 const template = Template.fromStack(stack);
 

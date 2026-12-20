@@ -1,0 +1,22 @@
+{
+  "name": "nodejs-learning-notify",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "send": "node send-reminder.ts",
+    "vapid": "web-push generate-vapid-keys",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": { "node": ">=22.18" },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/web-push": "^3.6.4",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.0"
+  }
+}
