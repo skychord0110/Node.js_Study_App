@@ -1,0 +1,16 @@
+{
+  "name": "Node.js 通勤ラーニング",
+  "short_name": "Node学習",
+  "description": "Lambda / ECS で動く Node.js を5分ずつ学ぶ",
+  "lang": "ja",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#11161f",
+  "theme_color": "#1b2330",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
